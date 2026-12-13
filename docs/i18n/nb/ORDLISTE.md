@@ -1,6 +1,8 @@
 # Ordliste og stilguide for norsk (bokmål)
 
-**Status: UTKAST.** Gustav må godkjenne den før vi oversetter noe.
+**Status: GODKJENT** av Gustav 13.12.2026 (med endringer, se «Endringslogg» nederst).
+
+**Hovedmønster:** Vi bruker engelske gamer- og teknikkord der spillere og serveradminer faktisk bruker dem (chunk, seed, render distance, hot restart, item, plugin, benchmark). Hverdagsbegreper skrives på vanlig norsk (sikkerhetskopi, omstart, oppdatering, innstillinger).
 
 Dette gjelder for all norsk tekst i Calcite: meldinger i spillet og konsollen (`src/server/i18n.calx`), nettsiden (`site/src/lib/i18n/*-nb.ts`, `settings-docs.ts`) og dokumentasjonen (`docs/i18n/nb/`).
 
@@ -24,14 +26,14 @@ Engelske logger setter ofte to setninger sammen med semikolon. På norsk deler v
 | Engelsk | ✗ | ✓ |
 |---|---|---|
 | Server is empty; restarting into staged update {tag} | Server er tom; restarter inn i iscenesatt oppdatering {tag} | Ingen er pålogget, så serveren starter på nytt med oppdateringen {tag} |
-| Previous restart finished; hot-restarting into staged update {tag} | Forrige omstart ferdig; varm-omstarter inn i … | Forrige omstart er ferdig. Bytter til oppdateringen {tag} med varm omstart |
+| Previous restart finished; hot-restarting into staged update {tag} | Forrige omstart ferdig; hot-restarter inn i iscenesatt … | Forrige omstart er ferdig. Bytter til oppdateringen {tag} med hot restart |
 
 ### 3. Bruk verb, ikke lange substantivkjeder
 Vi unngår «substantivsyke». Skriv hva som skjer.
 
 | Engelsk | ✗ | ✓ |
 |---|---|---|
-| Pre-upgrade backup failed ({why}); aborting upgrade (use --no-backup to skip) | Pre-oppgraderings-sikkerhetskopiering feilet ({why}); avbryter oppgradering … | Klarte ikke å ta backup før oppgraderingen ({why}), så oppgraderingen er avbrutt. Bruk --no-backup for å hoppe over backupen |
+| Pre-upgrade backup failed ({why}); aborting upgrade (use --no-backup to skip) | Pre-oppgraderings-sikkerhetskopiering feilet ({why}); avbryter oppgradering … | Klarte ikke å ta sikkerhetskopi før oppgraderingen ({why}), så oppgraderingen er avbrutt. Bruk --no-backup for å hoppe over sikkerhetskopien |
 | Update check failed: {why} | Oppdateringssjekk feilet: {why} | Klarte ikke å se etter oppdateringer: {why} |
 
 ### 4. Skriv sammensatte ord i ett ord
@@ -83,7 +85,7 @@ Unngå «vennligst», «feilet», «Det oppstod en feil» og «grunnet». Skriv 
 
 | Engelsk | ✗ | ✓ |
 |---|---|---|
-| Nightly builds only. Back up your world before opening it. | Kun nattlige bygg. Vennligst sikkerhetskopier din verden før åpning. | Bare nattbygg foreløpig. Ta backup av verdenen før du åpner den. |
+| Nightly builds only. Back up your world before opening it. | Kun nattlige bygg. Vennligst sikkerhetskopier din verden før åpning. | Bare nightly-versjoner foreløpig. Ta sikkerhetskopi av verdenen før du åpner den. |
 | Copy failed: the browser denied access | Kopiering feilet: nettleseren nektet tilgang | Fikk ikke kopiert, fordi nettleseren ikke ga tilgang |
 
 ### 10. Bruk norsk typografi
@@ -110,8 +112,8 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | TPS, MSPT | TPS, MSPT | Forkortelsene beholdes. |
 | vanilla | vanilla (liten v, også i sammensetninger: vanilla-verden) ★ | Det er etablert sjargong. «Standard-Minecraft» blir tungt og upresist. |
 | seed | seed ★ | MC har «frøtall», men nesten ingen sier det. |
-| render distance | synsavstand (render distance) ★ | MCs «skildringsvidde» er nynorskpreget og lite brukt. Vi skriver «synsavstand», og første gang i hver tekst står det engelske ordet i parentes. |
-| simulation distance | simuleringsavstand | Ligger nær MCs «simuleringsvidde». |
+| render distance | render distance ★ | Gustav: det spillere sier. MCs «skildringsvidde» brukes ikke. |
+| simulation distance | simulation distance | Følger render distance. |
 | world | verden – verdenen – verdener | MC |
 | world generation, worldgen | verdensgenerering | |
 | Overworld / the Nether / the End | Oververdenen / Nether / Enden | MC |
@@ -119,23 +121,23 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | biome | biom – biomer | |
 | structure | struktur | MC |
 | block | blokk | MC |
-| item | gjenstand ★ | MC bruker «gjenstand». «Item» er vanlig i muntlig språk, men gjenstand er klart og godt norsk. |
+| item | item – itemet – items – itemene ★ | Gustav: det spillere sier. |
 | entity | entitet ★ | MC sier «enhet», men det kan forveksles med «enhet» i betydningen apparat eller måleenhet. |
 | mob / mobs | mob – mobs ★ | MC sier «monster» eller «skapning», men mobs er det spillere sier. Det dekker også fredelige dyr, som «monster» ikke gjør. |
 | spawn (noun), world spawn | spawn, spawnpunkt ★ | MC bruker «startpunkt», men spillere sier «spawn». |
 | spawn (verb) | spawne – spawner – spawnet | |
-| world border | verdensbarriere | MC |
+| world border | world border | Endret: spillere sier «world border», ikke MCs «verdensbarriere». |
 | player | spiller | |
 | joined / left the game | kom inn / forlot spillet | MC: «logget seg på», «forlot spillet». «Kom inn» er kortere. |
 | game mode | spillmodus | MC |
-| Survival / Creative / Adventure / Spectator | Overlevelse / Kreativ / Eventyr / Tilskuer | MC har «Oppdagelsesmodus» for Adventure. «Eventyr» er mer vanlig. |
+| Survival / Creative / Adventure / Spectator | survival / creative / adventure / spectator | Endret: spillere sier «survival» og «creative», ikke «overlevelse» og «kreativ». |
 | hardcore | hardcore ★ | MC har «Hardbarket», men det ordet bruker ingen. |
 | superflat | superflat | MC |
 | redstone | redstone | MC |
 | command block | kommandoblokk | |
-| datapack | datapakke | MC |
-| resource pack | ressurspakke | MC |
-| game rule | spillregel | MC |
+| datapack | datapack – datapacken – datapacks | Endret: spillere sier datapack. |
+| resource pack | resource pack | Endret, samme grunn som datapack. |
+| game rule | gamerule | Endret: følger kommandoen /gamerule. |
 | chat (noun) / signed chat | chat / signert chat | MC har «nettprat», som ingen bruker. |
 | teleport | teleportere | |
 | flying speed | flyhastighet | |
@@ -153,22 +155,22 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | server | server – serveren – servere | |
 | whitelist | hviteliste – hvitelisten | MC, og Gustav bruker ordet selv. |
 | operator / op | operatør (op) | MC: «serveroperatør». |
-| kick | kaste ut | MC |
-| ban | bannlyse | MC |
+| kick | kicke – kicket | Endret: spillere sier «kicke». |
+| ban | banne – bannet | Endret: «bannlyse» er stivt. |
 | restart | omstart (subst.) / starte på nytt (verb) | |
-| hot restart | varm omstart ★ | Innstillingsnøkkelen `hot-restart` står uendret. «Hot restart» på norsk blir halvengelsk. «Varm omstart» forklarer at spillerne blir værende på serveren. |
+| hot restart | hot restart (verb: gjøre en hot restart) ★ | Gustav: teknisk ord som brukes som det er. Nøkkelen `hot-restart` står uendret. |
 | crash | krasj (subst.) / krasje (verb) | MC |
 | crash report | krasjrapport | |
 | quarantine / quarantined | karantene / satt i karantene | |
-| rescue | berging | Gjelder lagring som berges etter en feil. |
-| backup | backup – backupen; «ta backup» ★ | «Sikkerhetskopi» er formelt og står i MC. I dagligtale og hos Gustav er «backup» mest brukt. |
-| rollback / roll back | tilbakerulling / rulle tilbake | |
+| rescue | redning (rescue-journalen) | Gjelder lagring som reddes etter en feil. |
+| backup | sikkerhetskopi – sikkerhetskopien; «ta sikkerhetskopi» ★ | Gustav: hverdagsbegrep, skrives på norsk. Flagget `--no-backup` står uendret. |
+| rollback / roll back | rollback / rulle tilbake | Endret: «tilbakerulling» er stivt. |
 | update (Calcite) | oppdatering / oppdatere | Gjelder ny versjon av Calcite. |
 | upgrade (Minecraft version) | oppgradering / oppgradere | Gjelder ny Minecraft-versjon. Skillet mellom de to ordene beholdes slik det er i originalen. |
 | downgrade | nedgradere | |
 | staged (update) | lagt klar | «Iscenesatt» er en ordrett oversettelse. |
 | probation | prøvetid | |
-| nightly build | nattbygg ★ | Kort og naturlig. «Nattlig bygg» høres oversatt ut. |
+| nightly build | nightly-versjon, nightly ★ | Endret: teknisk ord som brukes som det er. |
 | build (noun) | versjon (for brukere) / bygg (i utviklerdokumentasjon) | |
 | release | utgivelse | |
 | binary | programfil (for brukere) / binærfil (i utviklerdokumentasjon) | |
@@ -180,14 +182,14 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | login throttle | innloggingsgrense | |
 | console | konsoll | |
 | log / logs | logg – loggen – logger | |
-| dashboard (console) | statuspanel | |
+| dashboard (console) | dashboard | Endret: følger nøkkelen `console-dashboard`. |
 | settings / properties | innstillinger / `calcite.properties` | |
 | packet | pakke (nettverkspakke) | MC |
 | thread / core | tråd / kjerne | |
 | memory / heap | minne / heap | |
 | process | prosess | |
-| profiler / profiling | profilering (nav: «Profilering»), profilereren | |
-| benchmark(s) | ytelsestest(er) ★ | I menyen står det «Ytelsestester». «Benchmark» brukes bare om navngitte tester, som «C2ME-benchmarken». |
+| profiler / profiling | profiler (nav: «Profiler») / profilering | Endret: teknisk ord. |
+| benchmark(s) | benchmark – benchmarken – benchmarks ★ | Gustav: teknisk ord. |
 | vanilla parity | samsvar med vanilla | |
 | oracle rig | orakelriggen | Prosjektets eget navn, bare tilpasset norsk. |
 | journal | journal | |
@@ -198,11 +200,11 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 |---|---|---|
 | plugin(s) | plugin – pluginen – plugins – pluginene ★ | Språkrådet foreslår «programtillegg», men det bruker ingen i Minecraft-miljøet. |
 | native (plugin) | native | Dette er etablert utviklerord. Første gang står forklaringen i parentes: «kjører direkte på maskinen». |
-| sandbox / sandboxed | sandkasse / i sandkasse | |
-| host API | verts-API-et | |
+| sandbox / sandboxed | sandbox / i sandbox | Endret: teknisk ord. |
+| host API | host-API-et | Endret: teknisk ord. |
 | SDK, API, WASM, Calx | uendret | |
 | docs / documentation | dokumentasjon | |
-| guide | veiledning | |
+| guide | guide | Endret: «guide» er vanlig norsk. |
 | source code | kildekode | |
 | commit, pull request, fork | commit, pull request (PR), fork | Det er etablerte Git-ord. |
 | license | lisens | |
@@ -241,3 +243,13 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | URL på nettsiden | `/nb/…` | |
 | Mappe for dokumentasjon | `docs/i18n/nb/` | |
 | Navn i språkvelgeren | «Norsk» / kort: «NO» | |
+
+---
+
+## Endringslogg
+
+**13.12.2026, Gustavs godkjenning:** render distance, hot restart, item og benchmark beholdes på engelsk. Backup blir «sikkerhetskopi». Plugin beholdes som «plugin». Uendret: chunk, tick, seed, mob, entitet og norsk tallformat.
+
+**Justert i samme retning (engelsk gamer- og teknikkord):** simulation distance, world border, survival/creative/adventure/spectator, datapack, resource pack, gamerule, kicke, banne, rollback, nightly, dashboard, profiler, sandbox, host-API og guide.
+
+**Bevisst beholdt på norsk:** hviteliste (Gustav bruker selv ordet), omstart, krasj, karantene, oppdatering/oppgradering, verden, blokk, spawn (allerede engelsk) og innstillinger.
