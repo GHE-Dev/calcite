@@ -12,8 +12,8 @@ pregen start
 Det genererer alle chunker innenfor 5 000 blokker fra 0, 0 i et kvadrat, i dimensjonen du er i, eller i Oververdenen hvis du bruker konsollen. Konsollen forteller hvordan det går hvert 5. sekund, og dashboardet viser hvor langt det har kommet, og hvor fort det går:
 
 ```
-Pregen minecraft:overworld: 36466 of 62500 chunks (58.35%), 2071 a second, 19 s spent, 13 s left, at 63, 30
-Pregen minecraft:overworld done: 62500 chunks in 31 s, 1956 a second
+Forhåndsgenerering i minecraft:overworld: 36 466 av 62 500 chunker (58,35 %), 2 071 i sekundet, 19 s brukt, 13 s igjen, ved 63, 30
+Forhåndsgenerering i minecraft:overworld er ferdig: 62 500 chunker på 31 s, 1 956 i sekundet
 ```
 
 ## Velg hva som skal genereres {#choosing-what-to-generate}
@@ -53,7 +53,7 @@ En oppgave holder opptil 1 024 chunker samtidig. Den laster hver chunk med sin 
 
 Oppgavene overlever omstarter og krasj. Hvor langt hver oppgave har kommet, lagres i `data/calcite/pregen.dat` i verdenen: når den starter, settes på pause, fortsetter, avbrytes eller blir ferdig, hvert 30. sekund mens den kjører, og hver gang verdenen lagres. Når serveren starter, fortsetter hver oppgave der den var, og den står på pause hvis den sto på pause. Chunkene den holdt på med da den stoppet, blir generert på nytt eller lest.
 
-Spillerne går først. Mens chunkene til en spiller lastes i dimensjonen, for eksempel når spilleren kobler til eller reiser inn i nytt terreng, starter ikke oppgaven på nye chunker, og fremdriftslinjen viser `giving way to players`. Den fortsetter når chunkene til spilleren er på plass. På testmaskinen vår hadde en ekte klient som koblet til med render distance 32, fått 90 % av chunkene sine etter 2,8 s uten forhåndsgenerering, og etter 3,5 til 3,7 s med en forhåndsgenerering i gang.
+Spillerne går først. Mens chunkene til en spiller lastes i dimensjonen, for eksempel når spilleren kobler til eller reiser inn i nytt terreng, starter ikke oppgaven på nye chunker, og fremdriftslinjen viser `viker for spillerne`. Den fortsetter når chunkene til spilleren er på plass. På testmaskinen vår hadde en ekte klient som koblet til med render distance 32, fått 90 % av chunkene sine etter 2,8 s uten forhåndsgenerering, og etter 3,5 til 3,7 s med en forhåndsgenerering i gang.
 
 En forhåndsgenerert chunk er den samme chunken som en spiller som gikk dit, ville ha generert.
 

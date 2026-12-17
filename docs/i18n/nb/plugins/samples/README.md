@@ -110,7 +110,7 @@ Dette er resultatene fra designarbeidet. De som nå er vedtatt, er ført opp i [
 - **Meldinger:** til en spiller (forkast eller hold når spilleren er logget av), til `global`, til en posisjon (last inn eller vent), `@receive`-handlere
 - **Server:** spillerkatalogen, `broadcast` (eventuelt bare til dem med en bestemt tillatelse), `broadcast_sound`, `now`, `tick`
 - **Tilfeldighet:** `region.random()`, `global.random()`
-- **Registre:** typede konstanter for entitetstyper, items, blokker, fortryllelser, lyder, partikler og heightmaps, generert fra vanillas data (fase 2)
+- **Registre:** typede konstanter for entitetstyper, items, blokker, enchantments, lyder, partikler og heightmaps, generert fra vanillas data (fase 2)
 
 ## Åpne spørsmål {#open-questions}
 

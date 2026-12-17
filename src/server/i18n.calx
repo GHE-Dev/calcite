@@ -4849,7 +4849,7 @@ pub fn plugin_denied(loc: Locale, id: String, caps: String) -> String {
         Locale.Ja => "プラグイン {id} が許可されていない権限を要求しました：{caps}。plugins/capabilities.toml で許可できます",
         Locale.Es => "El plugin {id} pidió capacidades que no tiene concedidas: {caps}. Concédelas en plugins/capabilities.toml",
         Locale.Pt => "O plugin {id} pediu capacidades que não foram concedidas: {caps}. Conceda-as em plugins/capabilities.toml",
-        Locale.Nb => "Pluginen {id} ba om capabilities den ikke har fått: {caps}. Gi dem i plugins/capabilities.toml",
+        Locale.Nb => "Pluginen {id} ba om rettigheter den ikke har fått: {caps}. Gi dem i plugins/capabilities.toml",
     }
 }
 
@@ -4860,7 +4860,7 @@ pub fn plugin_unknown_capabilities(loc: Locale, id: String, names: String) -> St
         Locale.Ja => "プラグイン {id} がこのサーバーにない権限を要求しました：{names}",
         Locale.Es => "El plugin {id} pidió capacidades que este servidor no tiene: {names}",
         Locale.Pt => "O plugin {id} pediu capacidades que este servidor não tem: {names}",
-        Locale.Nb => "Pluginen {id} ba om capabilities som denne serveren ikke har: {names}",
+        Locale.Nb => "Pluginen {id} ba om rettigheter som denne serveren ikke har: {names}",
     }
 }
 

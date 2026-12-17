@@ -91,12 +91,12 @@ Første gang skriver den `server.properties` med alle innstillingene vanilla har
 Når serveren er klar, viser en terminal kortet dens, her fra en senere oppstart:
 
 ```text
-   calcite   Minecraft 26.4 · ready in 4.8 ms
+   calcite   Minecraft 26.4 · klar på 4.8 ms
 
-  ›  Address    localhost:25565
-  ›  Accounts   checked with Mojang
-  ›  World      Default, 10 chunks in view, 10 simulated
-  ›  Players    up to 20
+  ›  Adresse    localhost:25565
+  ›  Kontoer    sjekket med Mojang
+  ›  Verden     Default, 10 synlige chunker, 10 simulerte
+  ›  Spillere   opptil 20
 ```
 
 En fil eller en pipe, som er slik hostingpaneler kjører en server, får i stedet nøyaktig de samme linjene som fra vanilla ([Konsollen](console.md)). Første oppstart lager oppstartscachen, `cache/boot.bin`, og det tar omtrent 50 ms ekstra, eller et halvt sekund med nedlastingen. Senere oppstarter leser den og tar imot tilkoblinger noen få millisekunder etter at de starter.

@@ -34,7 +34,7 @@ Dette er kravene skissen må oppfylle. Hvert punkt skal bare ta noen få linjer.
 | **API-er mellom plugins**: en plugin kan eksportere typede funksjoner og meldinger til andre plugins | [Det plugins eksponerer](#plugins-expose) |
 | **Tillatelser**: tillatelsesnoder med standardverdier etter op-nivå | [Tillatelser](#permissions) |
 | **Eget innhold uten klientmods**: datakomponenter, itemmodeller, dialoger og datapack-registre | [Items](#items-and-custom-content) |
-| **Profilering**: ticktid per plugin og per handler, alltid på | [Grenser og profilering](#limits-panics-and-profiling) |
+| **Profilering**: tick-tid per plugin og per handler, alltid på | [Grenser og profilering](#limits-panics-and-profiling) |
 
 ## To lag {#two-layers}
 
@@ -228,7 +228,7 @@ Closuren til en oppgave kan bare fange verdier som kan sendes (D43). Biblioteket
 - `@item("id") const X = CustomItem { base: Item.x, components: [...] }` deklarerer et item laget av et vanilla-item og datakomponenter. Klientene trenger verken mod eller resource pack.
 - Hosten merker hver stack med `{"calcite:item": "<plugin>:<id>"}` i `custom_data`. `stack.is(X)` sjekker merket, og `X.stack(count:)` lager en stack.
 - `Component.*` dekker vanillas datakomponenter (navn, lore, sjeldenhet, glød, maks stackstørrelse, konsumerbar, mat, itemmodell og resten), generert fra vanillas registre.
-- Senere (`P9.7`): dialoger, itemmodeller fra en resource pack som pluginen leverer, og registeroppføringer i datapacks (fortryllelser, loot tables, skadetyper).
+- Senere (`P9.7`): dialoger, itemmodeller fra en resource pack som pluginen leverer, og registeroppføringer i datapacks (enchantments, loot tables, skadetyper).
 - Plugins kan ha med en datapack i `plugins/<id>/data/`, som lastes sammen med verdenens. Loot tablen i supply drops-eksemplet ligger i en slik datapack.
 
 ## Registre {#registries}
@@ -257,9 +257,9 @@ For HTTP-, fil- og databaseoperasjoner:
 ## Grenser, panics og profilering {#limits-panics-and-profiling}
 
 - En panic i en handler stopper den plugininstansen, og regionen fortsetter å ticke. En plugin som får panic gang på gang, blir deaktivert (D25).
-- Tickbudsjetter: native plugins får budsjettsjekker som kompilatoren setter inn på løkkenes tilbakehopp (`P7.3`). WASM bruker avbrytelsen i runtimen. En handler som går over budsjettet, stoppes på samme måte som ved en panic.
+- Tick-budsjetter: native plugins får budsjettsjekker som kompilatoren setter inn på løkkenes tilbakehopp (`P7.3`). WASM bruker avbrytelsen i runtimen. En handler som går over budsjettet, stoppes på samme måte som ved en panic.
 - Native plugins får bare dette API-et, med mindre de er klarert (D15). WASM-addons får aldri noe annet enn dette API-et.
-- Hosten tar tiden på hver utsending, så ticktid per plugin og per handler er alltid tilgjengelig (`P7.6`).
+- Hosten tar tiden på hver utsending, så tick-tid per plugin og per handler er alltid tilgjengelig (`P7.6`).
 
 ## Versjonering {#versioning}
 

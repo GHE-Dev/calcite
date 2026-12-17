@@ -24,7 +24,7 @@ Calcites utseende starter med kortet når serveren er klar, i stedet for linjene
 
 ```text
             ›  stop
-    calcite    20.0 TPS · 1.4 MSPT · 3.2% CPU · 214 MB / 16 GB RAM · 1/20 players · 441 chunks · up 12m 4s
+    calcite    20.0 TPS · 1.4 MSPT · 3.2% CPU · 214 MB / 16 GB RAM · 1/20 spillere · 441 chunker · oppe 12m 4s
 ```
 
 - **TPS** er tick i sekundet over de siste 100 tickene, og **MSPT** er hvor mange millisekunder de tok i snitt. TPS blir gul under 19,5 og rød under 15. MSPT blir gul over 40 og rød over 50.
@@ -51,7 +51,7 @@ Calcites egne kommandoer kommer etter vanillas:
 | --- | --- |
 | `gmc`, `gms`, `gma`, `gmsp` `[<player>]` | Kortform for `gamemode creative`, `survival`, `adventure` og `spectator` |
 | `tps` | TPS akkurat nå (5 s, 10 s, 1 min, 5 min og 15 min), MSPT over 10 s, CPU og RAM |
-| `mspt` | Persentiler for ticktid (snitt, p50, p95, p99 og maks) over 10 s, 1 min og 5 min, pluss tickfasene som tar mest tid |
+| `mspt` | Persentiler for tick-tid (snitt, p50, p95, p99 og maks) over 10 s, 1 min og 5 min, pluss tick-fasene som tar mest tid |
 | `health` (eller `calcite health`) | Øyeblikksbilde av helsen til serveren: TPS, MSPT, CPU, RAM, antall per dimensjon, arbeidskøer og lag spikes |
 | `profile ...` (eller `calcite profile ...`) | Innebygd profiler: `start`, `stop`, `status`, `cancel`, `spikes`, `entities`, `chunks`, `monitor`, `open`, `share` ([Profilering](profiling.md)) |
 | `pregen ...` | Genererer et område på forhånd ([Forhåndsgenerering av chunker](../pregen.md)) |

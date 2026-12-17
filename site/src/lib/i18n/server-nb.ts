@@ -256,7 +256,7 @@ export const SERVER_NB: ServerDict = {
 		],
 		wasmTitle: 'WASM-plugins',
 		wasmPoints: [
-			'Det samme API-et, som imports, i Wasmtime. Hver plugin får tilgangene sine tildelt én etter én.',
+			'Det samme API-et, som imports, i Wasmtime. Hver plugin får rettighetene sine tildelt én etter én.',
 			'Kjøremiljøet passer på budsjettene, så en plugin fra noen du ikke kjenner, kan ikke holde igjen ticken.',
 			'Alle språk som kan bygges til WASM, kan brukes. SDK-ene genereres fra API-et, og Rust er først ut.',
 			'En Calx-plugin som holder seg innenfor API-et, kan bygges på begge måter fra samme kildekode.',

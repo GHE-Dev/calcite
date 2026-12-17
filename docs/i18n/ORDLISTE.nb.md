@@ -1,6 +1,6 @@
 # Ordliste og stilguide for norsk (bokmål)
 
-**Status: GODKJENT** av Gustav 13.12.2026 (med endringer, se «Endringslogg» nederst).
+**Status: GODKJENT** av Gustav 13.12.2026, med flere ordvalg 17.12.2026 (se «Endringslogg» nederst).
 
 **Hovedmønster:** Vi bruker engelske gamer- og teknikkord der spillere og serveradminer faktisk bruker dem (chunk, seed, render distance, hot restart, item, plugin, benchmark). Hverdagsbegreper skrives på vanlig norsk (sikkerhetskopi, omstart, oppdatering, innstillinger).
 
@@ -108,13 +108,13 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | Engelsk | Norsk | Begrunnelse |
 |---|---|---|
 | chunk | chunk – chunken – chunker – chunkene ★ | MC bruker både «verdensbit» og «verdensstykke», altså ikke ett fast ord. Spillere sier «chunk». |
-| tick / ticks | tick – ticken – tick – tickene ★ | MC har «tikk». Spillere og serveradminer sier «tick». Forkortelsene TPS og MSPT bruker uansett «tick». |
+| tick / ticks | tick – ticken – tick – tickene ★ | MC har «tikk». Spillere og serveradminer sier «tick». Forkortelsene TPS og MSPT bruker uansett «tick». Sammensetninger får bindestrek: tick-tid, tick-fasene, væske-tick. |
 | TPS, MSPT | TPS, MSPT | Forkortelsene beholdes. |
 | vanilla | vanilla (liten v, også i sammensetninger: vanilla-verden) ★ | Det er etablert sjargong. «Standard-Minecraft» blir tungt og upresist. |
 | seed | seed ★ | MC har «frøtall», men nesten ingen sier det. |
 | render distance | render distance ★ | Gustav: det spillere sier. MCs «skildringsvidde» brukes ikke. |
 | simulation distance | simulation distance | Følger render distance. |
-| world | verden – verdenen – verdener | MC |
+| world | verden – verdenen – verdener – verdenene | MC. Bestemt form er alltid «verdenen» (ikke «verda» eller «verden»). |
 | world generation, worldgen | verdensgenerering | |
 | Overworld / the Nether / the End | Oververdenen / Nether / Enden | MC |
 | dimension | dimensjon | |
@@ -122,6 +122,11 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | structure | struktur | MC |
 | block | blokk | MC |
 | item | item – itemet – items – itemene ★ | Gustav: det spillere sier. |
+| advancement(s) | advancement – advancementen – advancements – advancementene | Gustav: det spillere sier, ikke MCs «fremskritt». |
+| enchant / enchantment | enchante – enchanter – enchantet / enchantment – enchantments | Gustav: det spillere sier, ikke «fortrylle». |
+| summon | summone – summoner – summonet | Gustav: følger kommandoen /summon. |
+| loot / loot table | loot / loot table – loot tables | Gustav: det spillere sier. |
+| carvers / features (verdensgenerering) | carvers / features | Gustav: navnene på trinnene i verdensgenereringen. «Feature» i betydningen funksjon i programvare blir «funksjon». |
 | entity | entitet ★ | MC sier «enhet», men det kan forveksles med «enhet» i betydningen apparat eller måleenhet. |
 | mob / mobs | mob – mobs ★ | MC sier «monster» eller «skapning», men mobs er det spillere sier. Det dekker også fredelige dyr, som «monster» ikke gjør. |
 | spawn (noun), world spawn | spawn, spawnpunkt ★ | MC bruker «startpunkt», men spillere sier «spawn». |
@@ -190,6 +195,8 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | process | prosess | |
 | profiler / profiling | profiler (nav: «Profiler») / profilering | Endret: teknisk ord. |
 | benchmark(s) | benchmark – benchmarken – benchmarks ★ | Gustav: teknisk ord. |
+| lag spike(s) | lag spike – lag spikes | Gustav: det serveradminer sier. |
+| exception | unntak – unntaket – unntak – unntakene | Gustav: vanlig norsk ord. Ordrett loggtekst som `Internal Exception` står uendret. |
 | vanilla parity | samsvar med vanilla | |
 | oracle rig | orakelriggen | Prosjektets eget navn, bare tilpasset norsk. |
 | journal | journal | |
@@ -202,6 +209,7 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 | native (plugin) | native | Dette er etablert utviklerord. Første gang står forklaringen i parentes: «kjører direkte på maskinen». |
 | sandbox / sandboxed | sandbox / i sandbox | Endret: teknisk ord. |
 | host API | host-API-et | Endret: teknisk ord. |
+| capability / capabilities | rettighet – rettigheten – rettigheter – rettighetene | Gustav: vanlig norsk ord. Nøkler og filer som `capabilities = [...]` og `plugins/capabilities.toml` står uendret. |
 | SDK, API, WASM, Calx | uendret | |
 | docs / documentation | dokumentasjon | |
 | guide | guide | Endret: «guide» er vanlig norsk. |
@@ -253,3 +261,5 @@ MC = ordet som brukes i den norske utgaven av Minecraft (`no_no`).
 **Justert i samme retning (engelsk gamer- og teknikkord):** simulation distance, world border, survival/creative/adventure/spectator, datapack, resource pack, gamerule, kicke, banne, rollback, nightly, dashboard, profiler, sandbox, host-API og guide.
 
 **Bevisst beholdt på norsk:** hviteliste (Gustav bruker selv ordet), omstart, krasj, karantene, oppdatering/oppgradering, verden, blokk, spawn (allerede engelsk) og innstillinger.
+
+**17.12.2026, Gustavs andre runde:** advancements, enchante, summone, lag spikes, carvers, features og loot beholdes på engelsk. Capability blir «rettighet», og exception blir «unntak». Sammensetninger med tick skrives med bindestrek (tick-tid). Bestemt form av verden er «verdenen». Eksempler på konsollutskrift i den norske dokumentasjonen viser de norske meldingene.

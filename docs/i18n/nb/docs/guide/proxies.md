@@ -31,6 +31,6 @@ Legg så til serveren under `[servers]` i Velocity, som alle andre servere. Hold
 - Proxyen har allerede sjekket kontoen, så `online-mode` blir ignorert, og advarselen om den logges ikke.
 - `login-throttle` blir ignorert, siden alle spillere kommer fra adressen til proxyen.
 
-En klient som kobler rett til serveren, forbi proxyen, får beskjeden `This server only lets players in through its Velocity proxy`. Data som er signert med en annen hemmelighet, eller som ikke kan leses, blir avvist med en linje i loggen som sier hvilket av de to det var.
+En klient som kobler rett til serveren, forbi proxyen, får beskjeden `Denne serveren slipper bare inn spillere gjennom Velocity-proxyen sin`. Data som er signert med en annen hemmelighet, eller som ikke kan leses, blir avvist med en linje i loggen som sier hvilket av de to det var.
 
 `velocity-forwarding=true` uten `velocity-secret` stopper serveren allerede ved oppstart, med en linje i loggen som sier hvorfor.

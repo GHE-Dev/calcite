@@ -27,7 +27,7 @@ Start et opptak i chatten eller i konsollen:
 /profile stop --local
 ```
 
-Mens profileren kjører, måler Calcite hver fase i ticken per dimensjon (tiden mellom tick, planlagte oppgaver, funksjoner i datapacks, blokk- og væsketick, delfasene når chunker tickes, blokkhendelser, entiteter, blokkentiteter, nettverk og lagring), hver entitetstype som tickes, hver blokkentitetstype som tickes, hvilke chunker som er travlest, og funksjoner i datapacks.
+Mens profileren kjører, måler Calcite hver fase i ticken per dimensjon (tiden mellom tick, planlagte oppgaver, funksjoner i datapacks, blokk- og væske-tick, delfasene når chunker tickes, blokkhendelser, entiteter, blokkentiteter, nettverk og lagring), hver entitetstype som tickes, hver blokkentitetstype som tickes, hvilke chunker som er travlest, og funksjoner i datapacks.
 
 Når du stopper den:
 
