@@ -1,7 +1,8 @@
 /// Localization for Calcite's own commands, in-game messages, and Calcite-styled console UI.
 ///
-/// Supports the same five languages as the README, docs, and website: English (`en`), Simplified
-/// Chinese (`zh`), Japanese (`ja`), Spanish (`es`), and Brazilian Portuguese (`pt`).
+/// Supports the same six languages as the README, docs, and website: English (`en`), Simplified
+/// Chinese (`zh`), Japanese (`ja`), Spanish (`es`), Brazilian Portuguese (`pt`), and Norwegian
+/// Bokmål (`nb`).
 ///
 /// Vanilla Minecraft messages continue to use vanilla's translation keys so each client translates
 /// them itself, and `logs/latest.log` / `console-style=vanilla` always keep vanilla's exact lines.
@@ -16,10 +17,11 @@ pub enum Locale {
     Ja
     Es
     Pt
+    Nb
 }
 
 impl Locale {
-    /// Short language code (`en`, `zh`, `ja`, `es`, `pt`).
+    /// Short language code (`en`, `zh`, `ja`, `es`, `pt`, `nb`).
     pub fn code(self) -> str {
         return match self {
             En => "en",
@@ -27,10 +29,11 @@ impl Locale {
             Ja => "ja",
             Es => "es",
             Pt => "pt",
+            Nb => "nb",
         }
     }
 
-    /// BCP-47 tag (`en-US`, `zh-CN`, `ja-JP`, `es-ES`, `pt-BR`).
+    /// BCP-47 tag (`en-US`, `zh-CN`, `ja-JP`, `es-ES`, `pt-BR`, `nb-NO`).
     pub fn tag(self) -> str {
         return match self {
             En => "en-US",
@@ -38,10 +41,11 @@ impl Locale {
             Ja => "ja-JP",
             Es => "es-ES",
             Pt => "pt-BR",
+            Nb => "nb-NO",
         }
     }
 
-    /// Minecraft client locale code (`en_us`, `zh_cn`, `ja_jp`, `es_es`, `pt_br`).
+    /// Minecraft client locale code (`en_us`, `zh_cn`, `ja_jp`, `es_es`, `pt_br`, `no_no`).
     pub fn mc_code(self) -> str {
         return match self {
             En => "en_us",
@@ -49,6 +53,7 @@ impl Locale {
             Ja => "ja_jp",
             Es => "es_es",
             Pt => "pt_br",
+            Nb => "no_no",
         }
     }
 
@@ -60,16 +65,19 @@ impl Locale {
             Ja => "日本語",
             Es => "Español",
             Pt => "Português",
+            Nb => "Norsk",
         }
     }
 
     /// Every supported locale in canonical order.
     pub fn all() -> List<Locale> {
-        return [Locale.En, Locale.Zh, Locale.Ja, Locale.Es, Locale.Pt]
+        return [Locale.En, Locale.Zh, Locale.Ja, Locale.Es, Locale.Pt, Locale.Nb]
     }
 
     /// Parses a locale code, Minecraft client language, BCP-47 tag, or POSIX `LANG` value
-    /// (such as `zh`, `zh_cn`, `zh-CN`, `ja_JP.UTF-8`, `es_mx`, `pt_br`, `en_gb`).
+    /// (such as `zh`, `zh_cn`, `zh-CN`, `ja_JP.UTF-8`, `es_mx`, `pt_br`, `en_gb`, `no_no`). Norwegian
+    /// comes as `nb`, `no` (Minecraft's `no_no` is Bokmål), or `nn` (Nynorsk, nearer to Bokmål than
+    /// English).
     pub fn parse(text: String) -> Locale? {
         var s = text.trim().to_lower_root()
         if s.is_empty() or s == "c" or s == "posix" {
@@ -98,6 +106,9 @@ impl Locale {
         if base == "pt" {
             return some(Locale.Pt)
         }
+        if base == "nb" or base == "no" or base == "nn" {
+            return some(Locale.Nb)
+        }
         return none
     }
 
@@ -107,8 +118,8 @@ impl Locale {
         return Locale.parse(client_lang) ?? fallback
     }
 
-    /// Resolves a `calcite.properties` `language` value (`auto`, `en`, `zh`, `ja`, `es`, `pt`, or
-    /// a standard tag).
+    /// Resolves a `calcite.properties` `language` value (`auto`, `en`, `zh`, `ja`, `es`, `pt`, `nb`,
+    /// or a standard tag).
     pub fn from_setting(setting: String, fallback: Locale) -> Locale {
         let trimmed = setting.trim().to_lower_root()
         if trimmed.is_empty() or trimmed == "auto" {
@@ -132,7 +143,7 @@ impl Locale {
 }
 
 /// Normalizes a `calcite.properties` `language` value to `"auto"` or a canonical short code
-/// (`"en"`, `"zh"`, `"ja"`, `"es"`, `"pt"`).
+/// (`"en"`, `"zh"`, `"ja"`, `"es"`, `"pt"`, `"nb"`).
 pub fn normalize_setting(text: String) -> String {
     let trimmed = text.trim().to_lower_root()
     if trimmed.is_empty() or trimmed == "auto" {
@@ -166,7 +177,8 @@ fn is_wide(cp: u32) -> bool {
     return (cp >= 0x1100 and cp <= 0x115F) or (cp >= 0x2E80 and cp <= 0xA4CF and cp != 0x303F) or (cp >= 0xAC00 and cp <= 0xD7A3) or (cp >= 0xF900 and cp <= 0xFAFF) or (cp >= 0xFE10 and cp <= 0xFE19) or (cp >= 0xFE30 and cp <= 0xFE6F) or (cp >= 0xFF00 and cp <= 0xFF60) or (cp >= 0xFFE0 and cp <= 0xFFE6) or (cp >= 0x20000 and cp <= 0x2FFFD) or (cp >= 0x30000 and cp <= 0x3FFFD)
 }
 
-/// Joins a list of names naturally for `loc` (`a, b and c` / `a、b` / `a, b y c` / `a, b e c`).
+/// Joins a list of names naturally for `loc` (`a, b and c` / `a、b` / `a, b y c` / `a, b e c` /
+/// `a, b og c`).
 pub fn list_join(items: List<String>, loc: Locale) -> String {
     if items.is_empty() {
         return String()
@@ -180,6 +192,7 @@ pub fn list_join(items: List<String>, loc: Locale) -> String {
         Locale.Ja => return items.join("、"),
         Locale.Es => " y ",
         Locale.Pt => " e ",
+        Locale.Nb => " og ",
     }
     var out = String()
     for i in 0..items.len() {
@@ -187,6 +200,31 @@ pub fn list_join(items: List<String>, loc: Locale) -> String {
             out.push_str(if i + 1 == items.len() { last_sep } else { ", " })
         }
         out.push_str(items[i])
+    }
+    return out
+}
+
+/// Writes a count with its digits grouped in threes by no-break spaces, as Norwegian does
+/// (`3 725`, `1 250 000`).
+fn nb_group(n: u64) -> String {
+    return nb_group_digits("{n}")
+}
+
+/// `nb_group` for a signed whole number (`-1 250`).
+fn nb_group_signed(n: i64) -> String {
+    return nb_group_digits("{n}")
+}
+
+fn nb_group_digits(text: String) -> String {
+    let negative = text.starts_with("-")
+    let digits = if negative { text[1..].copy() } else { text.copy() }
+    var out = if negative { String("-") } else { String() }
+    let len = digits.len()
+    for i in 0..len {
+        if i > 0 and (len - i) % 3 == 0 {
+            out.push_str("\u{a0}")
+        }
+        out.push_str(digits[i..i + 1])
     }
     return out
 }
@@ -203,6 +241,7 @@ pub fn cmd_lang_player_auto(loc: Locale) -> String {
         Locale.Ja => "現在の言語は{name}です（自動：クライアント設定に準拠）",
         Locale.Es => "Tu idioma es {name} (automático, según tu cliente)",
         Locale.Pt => "Seu idioma está em {name} (automático, seguindo seu cliente)",
+        Locale.Nb => "Språket ditt er {name} (automatisk, følger klienten din)",
     }
 }
 
@@ -214,6 +253,7 @@ pub fn cmd_lang_player_server(loc: Locale) -> String {
         Locale.Ja => "現在の言語は{name}です（サーバー既定）",
         Locale.Es => "Tu idioma es {name} (predeterminado del servidor)",
         Locale.Pt => "Seu idioma está em {name} (padrão do servidor)",
+        Locale.Nb => "Språket ditt er {name} (serverens standard)",
     }
 }
 
@@ -225,6 +265,7 @@ pub fn cmd_lang_player_override(loc: Locale) -> String {
         Locale.Ja => "現在の言語は{name}です",
         Locale.Es => "Tu idioma es {name}",
         Locale.Pt => "Seu idioma está em {name}",
+        Locale.Nb => "Språket ditt er {name}",
     }
 }
 
@@ -236,6 +277,7 @@ pub fn cmd_lang_player_set_auto(loc: Locale) -> String {
         Locale.Ja => "言語を自動（{name}）に設定しました",
         Locale.Es => "Idioma cambiado a automático ({name})",
         Locale.Pt => "Idioma definido como automático ({name})",
+        Locale.Nb => "Språket er satt til automatisk ({name})",
     }
 }
 
@@ -247,6 +289,7 @@ pub fn cmd_lang_player_set(loc: Locale) -> String {
         Locale.Ja => "言語を{name}に設定しました",
         Locale.Es => "Idioma cambiado a {name}",
         Locale.Pt => "Idioma definido como {name}",
+        Locale.Nb => "Språket er satt til {name}",
     }
 }
 
@@ -259,6 +302,7 @@ pub fn cmd_lang_server_current(loc: Locale, auto: bool) -> String {
             Locale.Ja => "サーバー言語は{name}です（自動）",
             Locale.Es => "El idioma del servidor es {name} (automático)",
             Locale.Pt => "O idioma do servidor está em {name} (automático)",
+            Locale.Nb => "Serverspråket er {name} (automatisk)",
         }
     }
     return match loc {
@@ -267,6 +311,7 @@ pub fn cmd_lang_server_current(loc: Locale, auto: bool) -> String {
         Locale.Ja => "サーバー言語は{name}です",
         Locale.Es => "El idioma del servidor es {name}",
         Locale.Pt => "O idioma do servidor está em {name}",
+        Locale.Nb => "Serverspråket er {name}",
     }
 }
 
@@ -279,6 +324,7 @@ pub fn cmd_lang_server_set(loc: Locale, auto: bool) -> String {
             Locale.Ja => "サーバー言語を自動（{name}）に設定しました",
             Locale.Es => "Idioma del servidor cambiado a automático ({name})",
             Locale.Pt => "Idioma do servidor definido como automático ({name})",
+            Locale.Nb => "Serverspråket er satt til automatisk ({name})",
         }
     }
     return match loc {
@@ -287,6 +333,7 @@ pub fn cmd_lang_server_set(loc: Locale, auto: bool) -> String {
         Locale.Ja => "サーバー言語を{name}に設定しました",
         Locale.Es => "Idioma del servidor cambiado a {name}",
         Locale.Pt => "Idioma do servidor definido como {name}",
+        Locale.Nb => "Serverspråket er satt til {name}",
     }
 }
 
@@ -301,6 +348,7 @@ pub fn cmd_flyspeed_set(loc: Locale, speed: String) -> String {
         Locale.Ja => "自分の飛行速度をバニラの {speed} 倍に設定しました",
         Locale.Es => "Tu velocidad de vuelo ahora es {speed} veces la de vanilla",
         Locale.Pt => "Sua velocidade de voo foi definida para {speed} vezes a do vanilla",
+        Locale.Nb => "Du flyr nå {speed} ganger så fort som i vanilla",
     }
 }
 
@@ -311,6 +359,7 @@ pub fn cmd_flyspeed_query(loc: Locale, times: String) -> String {
         Locale.Ja => "現在の飛行速度はバニラの {times} 倍です",
         Locale.Es => "Tu velocidad de vuelo es {times} veces la de vanilla",
         Locale.Pt => "Sua velocidade de voo é {times} vezes a do vanilla",
+        Locale.Nb => "Du flyr {times} ganger så fort som i vanilla",
     }
 }
 
@@ -321,6 +370,7 @@ pub fn cmd_dimension_self(loc: Locale, dim: String) -> String {
         Locale.Ja => "{dim} に移動しました",
         Locale.Es => "Movido a {dim}",
         Locale.Pt => "Movido para {dim}",
+        Locale.Nb => "Flyttet til {dim}",
     }
 }
 
@@ -331,6 +381,7 @@ pub fn cmd_dimension_other(loc: Locale, player: String, dim: String) -> String {
         Locale.Ja => "{player} を {dim} に移動しました",
         Locale.Es => "Se movió a {player} a {dim}",
         Locale.Pt => "{player} foi movido para {dim}",
+        Locale.Nb => "Flyttet {player} til {dim}",
     }
 }
 
@@ -350,6 +401,7 @@ pub fn pregen_duration(loc: Locale, seconds: u64) -> String {
             Locale.Ja => "{seconds} 秒",
             Locale.Es => "{seconds} s",
             Locale.Pt => "{seconds} s",
+            Locale.Nb => "{seconds} s",
         }
     }
     if seconds < 3600 {
@@ -361,6 +413,7 @@ pub fn pregen_duration(loc: Locale, seconds: u64) -> String {
             Locale.Ja => "{m} 分 {s} 秒",
             Locale.Es => "{m} min {s} s",
             Locale.Pt => "{m} min {s} s",
+            Locale.Nb => "{m} min {s} s",
         }
     }
     let h = seconds / 3600
@@ -371,6 +424,7 @@ pub fn pregen_duration(loc: Locale, seconds: u64) -> String {
         Locale.Ja => "{h} 時間 {m} 分",
         Locale.Es => "{h} h {m} min",
         Locale.Pt => "{h} h {m} min",
+        Locale.Nb => "{h} t {m} min",
     }
 }
 
@@ -425,6 +479,18 @@ fn pregen_shape_noun(loc: Locale, shape: str) -> str {
             "star" => "estrela",
             _ => shape,
         },
+        Locale.Nb => match shape {
+            "square" => "kvadrat",
+            "rectangle" => "rektangel",
+            "circle" => "sirkel",
+            "ellipse" => "ellipse",
+            "diamond" => "rombe",
+            "triangle" => "trekant",
+            "pentagon" => "femkant",
+            "hexagon" => "sekskant",
+            "star" => "stjerne",
+            _ => shape,
+        },
     }
 }
 
@@ -442,6 +508,10 @@ fn pregen_shape_indefinite(loc: Locale, shape: str) -> String {
         },
         Locale.Zh => String(noun),
         Locale.Ja => String(noun),
+        Locale.Nb => {
+            let art = if shape == "square" or shape == "rectangle" { "et" } else { "en" }
+            "{art} {noun}"
+        },
     }
 }
 
@@ -477,6 +547,12 @@ fn pregen_pattern_walk(loc: Locale, pattern: str) -> str {
             "spiral" => "em espiral a partir do centro",
             _ => "linha por linha",
         },
+        Locale.Nb => match pattern {
+            "region" => "region for region",
+            "concentric" => "i ringer ut fra midtpunktet",
+            "spiral" => "i en spiral ut fra midtpunktet",
+            _ => "rad for rad",
+        },
     }
 }
 
@@ -511,6 +587,13 @@ fn pregen_pattern_noun(loc: Locale, pattern: str) -> str {
             "loop" => "por linhas",
             _ => pattern,
         },
+        Locale.Nb => match pattern {
+            "region" => "regionvis",
+            "concentric" => "konsentriske ringer",
+            "spiral" => "spiral",
+            "loop" => "radvis",
+            _ => pattern,
+        },
     }
 }
 
@@ -523,6 +606,7 @@ pub fn pregen_radii(loc: Locale, r: String, rz: String, two_radii: bool) -> Stri
         Locale.Zh | Locale.Ja => "{r} × {rz}",
         Locale.Es => "{r} por {rz}",
         Locale.Pt => "{r} por {rz}",
+        Locale.Nb => "{r} × {rz}",
     }
 }
 
@@ -536,6 +620,7 @@ pub fn pregen_described(loc: Locale, shape: str, pattern: str, cx: String, cz: S
         Locale.Ja => "{cx}, {cz} を中心に半径 {radii} の{shaped}（{walk}）",
         Locale.Es => "{shaped} alrededor de {cx}, {cz}, radio {radii}, {walk}",
         Locale.Pt => "{shaped} ao redor de {cx}, {cz}, raio {radii}, {walk}",
+        Locale.Nb => "{shaped} rundt {cx}, {cz}, radius {radii}, {walk}",
     }
 }
 
@@ -547,6 +632,10 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
         Locale.Ja => "{done} / {total} チャンク（{pct}%）",
         Locale.Es => "{done} de {total} chunks ({pct}%)",
         Locale.Pt => "{done} de {total} chunks ({pct}%)",
+        Locale.Nb => {
+            let p = pct.replace(".", ",")
+            "{nb_group(done)} av {nb_group(total)} chunker ({p} %)"
+        },
     }
     let sep = match loc {
         Locale.En => ", ",
@@ -554,6 +643,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
         Locale.Ja => "、",
         Locale.Es => ", ",
         Locale.Pt => ", ",
+        Locale.Nb => ", ",
     }
     if let r = rate {
         out.push_str(sep)
@@ -563,6 +653,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
             Locale.Ja => "{r} チャンク/秒",
             Locale.Es => "{r} por segundo",
             Locale.Pt => "{r} por segundo",
+            Locale.Nb => "{nb_group_signed(r)} i sekundet",
         })
     }
     out.push_str(sep)
@@ -572,6 +663,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
         Locale.Ja => "経過 {spent}",
         Locale.Es => "{spent} transcurridos",
         Locale.Pt => "{spent} decorridos",
+        Locale.Nb => "{spent} brukt",
     })
     if let l = left_sec {
         let left = pregen_duration(loc, l)
@@ -582,6 +674,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
             Locale.Ja => "残り約 {left}",
             Locale.Es => "{left} restantes",
             Locale.Pt => "{left} restantes",
+            Locale.Nb => "{left} igjen",
         })
     }
     if let (x, z) = at {
@@ -592,6 +685,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
             Locale.Ja => "現在地 {x}, {z}",
             Locale.Es => "en {x}, {z}",
             Locale.Pt => "em {x}, {z}",
+            Locale.Nb => "ved {x}, {z}",
         })
     }
     if giving_way {
@@ -602,6 +696,7 @@ pub fn pregen_progress(loc: Locale, done: u64, total: u64, pct: String, rate: i6
             Locale.Ja => "プレイヤーを優先中",
             Locale.Es => "cediendo paso a los jugadores",
             Locale.Pt => "dando prioridade aos jogadores",
+            Locale.Nb => "viker for spillerne",
         })
     }
     return out
@@ -614,6 +709,7 @@ pub fn pregen_line(loc: Locale, dim: String, progress: String, paused: bool) -> 
         Locale.Ja => "事前生成 {dim}：{progress}",
         Locale.Es => "Pregeneración {dim}: {progress}",
         Locale.Pt => "Pré-geração {dim}: {progress}",
+        Locale.Nb => "Forhåndsgenerering i {dim}: {progress}",
     }
     if paused {
         out.push_str(match loc {
@@ -622,6 +718,7 @@ pub fn pregen_line(loc: Locale, dim: String, progress: String, paused: bool) -> 
             Locale.Ja => "，一時停止中",
             Locale.Es => ", en pausa",
             Locale.Pt => ", pausada",
+            Locale.Nb => ", satt på pause",
         })
     }
     return out
@@ -635,6 +732,7 @@ pub fn pregen_done_line(loc: Locale, dim: String, done: u64, seconds: u64, rate:
         Locale.Ja => "{dim} の事前生成が完了しました：{done} チャンク（{dur}）",
         Locale.Es => "Pregeneración de {dim} completada: {done} chunks en {dur}",
         Locale.Pt => "Pré-geração de {dim} concluída: {done} chunks em {dur}",
+        Locale.Nb => "Forhåndsgenerering i {dim} er ferdig: {nb_group(done)} chunker på {dur}",
     }
     if let r = rate {
         out.push_str(match loc {
@@ -643,6 +741,7 @@ pub fn pregen_done_line(loc: Locale, dim: String, done: u64, seconds: u64, rate:
             Locale.Ja => "、{r} チャンク/秒",
             Locale.Es => ", {r} por segundo",
             Locale.Pt => ", {r} por segundo",
+            Locale.Nb => ", {nb_group_signed(r)} i sekundet",
         })
     }
     return out
@@ -655,6 +754,7 @@ pub fn cmd_pregen_already_running(loc: Locale, dim: String) -> String {
         Locale.Ja => "{dim} ではすでに事前生成が実行中です。先にキャンセルしてください",
         Locale.Es => "Ya hay una pregeneración en marcha en {dim}: cancélala primero",
         Locale.Pt => "Já existe uma pré-geração rodando em {dim}: cancele antes",
+        Locale.Nb => "Forhåndsgenerering kjører allerede i {dim}. Avbryt den først",
     }
 }
 
@@ -665,6 +765,7 @@ pub fn cmd_pregen_empty_selection(loc: Locale) -> String {
         Locale.Ja => "選択範囲にチャンクが含まれていません（チャンクは中心点で判定されます）",
         Locale.Es => "La selección no contiene ningún chunk (un chunk entra según su centro)",
         Locale.Pt => "A seleção não inclui nenhum chunk (um chunk entra na área pelo centro)",
+        Locale.Nb => "Utvalget har ingen chunker: en chunk er med når midten av den er innenfor",
     }
 }
 
@@ -675,6 +776,7 @@ pub fn cmd_pregen_started(loc: Locale, total: u64, dim: String, desc: String) ->
         Locale.Ja => "{dim} で {total} チャンクの事前生成を開始します：{desc}",
         Locale.Es => "Pregenerando {total} chunks en {dim}: {desc}",
         Locale.Pt => "Pré-gerando {total} chunks em {dim}: {desc}",
+        Locale.Nb => "Forhåndsgenererer {nb_group(total)} chunker i {dim}: {desc}",
     }
 }
 
@@ -685,6 +787,7 @@ pub fn cmd_pregen_none_running(loc: Locale) -> String {
         Locale.Ja => "実行中の事前生成タスクはありません",
         Locale.Es => "No hay ninguna pregeneración en marcha",
         Locale.Pt => "Nenhuma pré-geração está rodando",
+        Locale.Nb => "Ingen forhåndsgenerering kjører",
     }
 }
 
@@ -696,6 +799,7 @@ pub fn cmd_pregen_paused(loc: Locale, dims: List<String>) -> String {
         Locale.Ja => "{listed} の事前生成を一時停止しました",
         Locale.Es => "Pregeneración pausada en {listed}",
         Locale.Pt => "Pré-geração pausada em {listed}",
+        Locale.Nb => "Satte forhåndsgenereringen på pause i {listed}",
     }
 }
 
@@ -706,6 +810,7 @@ pub fn cmd_pregen_none_paused(loc: Locale) -> String {
         Locale.Ja => "一時停止中の事前生成タスクはありません",
         Locale.Es => "No hay ninguna pregeneración en pausa",
         Locale.Pt => "Nenhuma pré-geração está pausada",
+        Locale.Nb => "Ingen forhåndsgenerering er satt på pause",
     }
 }
 
@@ -717,6 +822,7 @@ pub fn cmd_pregen_resumed(loc: Locale, dims: List<String>) -> String {
         Locale.Ja => "{listed} の事前生成を再開しました",
         Locale.Es => "Reanudando la pregeneración en {listed}",
         Locale.Pt => "Retomando a pré-geração em {listed}",
+        Locale.Nb => "Fortsetter forhåndsgenereringen i {listed}",
     }
 }
 
@@ -728,6 +834,7 @@ pub fn cmd_pregen_cancelled(loc: Locale, dims: List<String>) -> String {
         Locale.Ja => "{listed} の事前生成をキャンセルしました",
         Locale.Es => "Pregeneración cancelada en {listed}",
         Locale.Pt => "Pré-geração cancelada em {listed}",
+        Locale.Nb => "Avbrøt forhåndsgenereringen i {listed}",
     }
 }
 
@@ -738,6 +845,7 @@ pub fn cmd_pregen_selection(loc: Locale, dim: String, desc: String, count: u64) 
         Locale.Ja => "現在の事前生成範囲：{dim}、{desc}（{count} チャンク）",
         Locale.Es => "Selección de pregeneración: {dim}, {desc}, {count} chunks",
         Locale.Pt => "Seleção de pré-geração: {dim}, {desc}, {count} chunks",
+        Locale.Nb => "Utvalg for forhåndsgenerering: {dim}, {desc}, {nb_group(count)} chunker",
     }
 }
 
@@ -748,6 +856,7 @@ pub fn cmd_pregen_dimension(loc: Locale, dim: String) -> String {
         Locale.Ja => "事前生成のディメンションを {dim} に設定しました",
         Locale.Es => "Dimensión de pregeneración cambiada a {dim}",
         Locale.Pt => "Dimensão da pré-geração definida como {dim}",
+        Locale.Nb => "Dimensjonen for forhåndsgenerering er satt til {dim}",
     }
 }
 
@@ -758,6 +867,7 @@ pub fn cmd_pregen_center(loc: Locale, x: String, z: String) -> String {
         Locale.Ja => "事前生成の中心を {x}, {z} に設定しました",
         Locale.Es => "Centro de pregeneración cambiado a {x}, {z}",
         Locale.Pt => "Centro da pré-geração definido como {x}, {z}",
+        Locale.Nb => "Midtpunktet for forhåndsgenerering er satt til {x}, {z}",
     }
 }
 
@@ -768,6 +878,7 @@ pub fn cmd_pregen_spawn_pending(loc: Locale) -> String {
         Locale.Ja => "ワールドのスポーン地点がまだ決まっていません。少し待ってからもう一度お試しください",
         Locale.Es => "El spawn del mundo todavía no se ha elegido: inténtalo de nuevo en un momento",
         Locale.Pt => "O spawn do mundo ainda não foi escolhido: tente de novo daqui a pouco",
+        Locale.Nb => "Spawnpunktet i verdenen er ikke valgt ennå. Prøv igjen om et øyeblikk",
     }
 }
 
@@ -778,6 +889,7 @@ pub fn cmd_pregen_spawn(loc: Locale, x: i32, z: i32) -> String {
         Locale.Ja => "事前生成の中心をワールドのスポーン地点（{x}, {z}）に設定しました",
         Locale.Es => "Centro de pregeneración fijado en el spawn del mundo: {x}, {z}",
         Locale.Pt => "Centro da pré-geração definido no spawn do mundo: {x}, {z}",
+        Locale.Nb => "Midtpunktet for forhåndsgenerering er flyttet til spawn, {x}, {z}",
     }
 }
 
@@ -788,6 +900,7 @@ pub fn cmd_pregen_worldborder(loc: Locale, desc: String) -> String {
         Locale.Ja => "事前生成の範囲をワールドボーダーに設定しました：{desc}",
         Locale.Es => "Selección de pregeneración ajustada al borde del mundo: {desc}",
         Locale.Pt => "Seleção de pré-geração ajustada para a borda do mundo: {desc}",
+        Locale.Nb => "Utvalget for forhåndsgenerering følger nå world border: {desc}",
     }
 }
 
@@ -798,6 +911,7 @@ pub fn cmd_pregen_radius(loc: Locale, shown: String) -> String {
         Locale.Ja => "事前生成の半径を {shown} に設定しました",
         Locale.Es => "Radio de pregeneración cambiado a {shown}",
         Locale.Pt => "Raio da pré-geração definido como {shown}",
+        Locale.Nb => "Radius for forhåndsgenerering er satt til {shown}",
     }
 }
 
@@ -809,6 +923,7 @@ pub fn cmd_pregen_shape(loc: Locale, shape: str) -> String {
         Locale.Ja => "事前生成の形状を{noun}（{shape}）に設定しました",
         Locale.Es => "Forma de pregeneración cambiada a {noun} ({shape})",
         Locale.Pt => "Forma da pré-geração definida como {noun} ({shape})",
+        Locale.Nb => "Formen for forhåndsgenerering er satt til {noun}",
     }
 }
 
@@ -820,6 +935,7 @@ pub fn cmd_pregen_pattern(loc: Locale, pattern: str) -> String {
         Locale.Ja => "事前生成の順序を{noun}（{pattern}）に設定しました",
         Locale.Es => "Patrón de pregeneración cambiado a {noun} ({pattern})",
         Locale.Pt => "Padrão da pré-geração definido como {noun} ({pattern})",
+        Locale.Nb => "Mønsteret for forhåndsgenerering er satt til {noun}",
     }
 }
 
@@ -830,6 +946,7 @@ pub fn cmd_pregen_quiet(loc: Locale, seconds: i32) -> String {
         Locale.Ja => "事前生成の進捗は {seconds} 秒ごとに出力されます",
         Locale.Es => if seconds == 1 { String("El progreso de pregeneración se registra cada segundo") } else { "El progreso de pregeneración se registra cada {seconds} segundos" },
         Locale.Pt => if seconds == 1 { String("O progresso da pré-geração é registrado a cada segundo") } else { "O progresso da pré-geração é registrado a cada {seconds} segundos" },
+        Locale.Nb => if seconds == 1 { String("Framdriften i forhåndsgenereringen logges hvert sekund") } else { "Framdriften i forhåndsgenereringen logges hvert {seconds}. sekund" },
     }
 }
 
@@ -841,6 +958,7 @@ pub fn cmd_pregen_silent(loc: Locale, silent: bool) -> String {
             Locale.Ja => String("事前生成の進捗ログをオフにしました"),
             Locale.Es => String("El progreso de pregeneración ya no se registrará"),
             Locale.Pt => String("O progresso da pré-geração não será mais registrado"),
+            Locale.Nb => String("Framdriften i forhåndsgenereringen logges ikke lenger"),
         }
     }
     return match loc {
@@ -849,6 +967,7 @@ pub fn cmd_pregen_silent(loc: Locale, silent: bool) -> String {
         Locale.Ja => String("事前生成の進捗ログを再びオンにしました"),
         Locale.Es => String("El progreso de pregeneración vuelve a registrarse"),
         Locale.Pt => String("O progresso da pré-geração voltou a ser registrado"),
+        Locale.Nb => String("Framdriften i forhåndsgenereringen logges igjen"),
     }
 }
 
@@ -863,6 +982,7 @@ pub fn cmd_restart_into_console_only(loc: Locale) -> String {
         Locale.Ja => String("restart into はサーバーコンソール専用です（サーバーユーザー権限でプログラムを起動するため）"),
         Locale.Es => String("restart into solo puede usarse desde la consola del servidor, ya que inicia un programa con el usuario del servidor"),
         Locale.Pt => String("restart into só pode ser usado no console do servidor, porque inicia um programa como o usuário do servidor"),
+        Locale.Nb => String("restart into kan bare brukes fra serverkonsollen, fordi den starter et program med serverens brukerkonto"),
     }
 }
 
@@ -873,6 +993,7 @@ pub fn cmd_restart_already_in_progress(loc: Locale) -> String {
         Locale.Ja => String("再起動はすでに進行中です"),
         Locale.Es => String("Ya hay un reinicio en curso"),
         Locale.Pt => String("Já há um reinício em andamento"),
+        Locale.Nb => String("En omstart pågår allerede"),
     }
 }
 
@@ -884,6 +1005,7 @@ pub fn cmd_restart_starting(loc: Locale, transfer: bool) -> String {
             Locale.Ja => String("サーバーを再起動し、プレイヤーを転送で新しいプロセスへ移動します"),
             Locale.Es => String("Reiniciando el servidor y transfiriendo a los jugadores"),
             Locale.Pt => String("Reiniciando o servidor e enviando os jogadores por transferência"),
+            Locale.Nb => String("Starter serveren på nytt og sender spillerne dit med overføring"),
         }
     }
     return match loc {
@@ -892,6 +1014,7 @@ pub fn cmd_restart_starting(loc: Locale, transfer: bool) -> String {
         Locale.Ja => String("サーバーを再起動しています"),
         Locale.Es => String("Reiniciando el servidor"),
         Locale.Pt => String("Reiniciando o servidor"),
+        Locale.Nb => String("Starter serveren på nytt"),
     }
 }
 
@@ -902,6 +1025,7 @@ pub fn restart_start(loc: Locale) -> String {
         Locale.Ja => String("再起動中…まもなく戻ります"),
         Locale.Es => String("Reiniciando… volvemos en un momento"),
         Locale.Pt => String("Reiniciando… já voltamos"),
+        Locale.Nb => String("Starter på nytt … tilbake om et øyeblikk"),
     }
 }
 
@@ -912,6 +1036,7 @@ pub fn restart_back(loc: Locale, ms: i64) -> String {
         Locale.Ja => "戻りました！（再起動 {ms} ms）",
         Locale.Es => "¡De vuelta! (el reinicio tardó {ms} ms)",
         Locale.Pt => "De volta! (o reinício levou {ms} ms)",
+        Locale.Nb => "Tilbake! (omstarten tok {ms} ms)",
     }
 }
 
@@ -922,6 +1047,7 @@ pub fn restart_failed(loc: Locale) -> String {
         Locale.Ja => String("再起動に失敗しました。サーバーはそのまま稼働を続けます"),
         Locale.Es => String("El reinicio falló; el servidor sigue en marcha"),
         Locale.Pt => String("O reinício falhou, o servidor continua rodando"),
+        Locale.Nb => String("Klarte ikke å starte på nytt, så serveren kjører videre"),
     }
 }
 
@@ -932,6 +1058,7 @@ pub fn restart_missing(loc: Locale) -> String {
         Locale.Ja => String("再起動に失敗しました：新しいビルドが見つかりません"),
         Locale.Es => String("El reinicio falló: no se encontró la nueva compilación"),
         Locale.Pt => String("O reinício falhou: a nova build não foi encontrada"),
+        Locale.Nb => String("Klarte ikke å starte på nytt: den nye versjonen finnes ikke"),
     }
 }
 
@@ -942,6 +1069,7 @@ pub fn restart_rejoin(loc: Locale) -> String {
         Locale.Ja => String("サーバーを再起動しています。しばらくしてから再接続してください。"),
         Locale.Es => String("El servidor se está reiniciando. Vuelve a entrar en un momento."),
         Locale.Pt => String("O servidor está reiniciando. Entre de novo daqui a pouco."),
+        Locale.Nb => String("Serveren starter på nytt. Koble til igjen om et øyeblikk."),
     }
 }
 
@@ -952,6 +1080,7 @@ pub fn crash_back(loc: Locale) -> String {
         Locale.Ja => String("クラッシュ後にサーバーを再起動しました。"),
         Locale.Es => String("El servidor se reinició tras un fallo."),
         Locale.Pt => String("O servidor reiniciou depois de um crash."),
+        Locale.Nb => String("Serveren startet på nytt etter et krasj."),
     }
 }
 
@@ -962,6 +1091,7 @@ pub fn crash_held(loc: Locale) -> String {
         Locale.Ja => String("まもなく戻ります"),
         Locale.Es => String("Volvemos en un momento"),
         Locale.Pt => String("Já voltamos"),
+        Locale.Nb => String("Tilbake om et øyeblikk"),
     }
 }
 
@@ -972,6 +1102,7 @@ pub fn crash_rejoin(loc: Locale) -> String {
         Locale.Ja => String("サーバーが再起動しました。再接続してください。"),
         Locale.Es => String("El servidor se ha reiniciado. Vuelve a entrar."),
         Locale.Pt => String("O servidor reiniciou. Entre de novo."),
+        Locale.Nb => String("Serveren har startet på nytt. Koble til igjen."),
     }
 }
 
@@ -989,6 +1120,11 @@ pub fn crash_loop(loc: Locale, count: usize, minutes: i32) -> String {
             let vezes = if count == 1 { "vez" } else { "vezes" }
             let mins = if minutes == 1 { "minuto" } else { "minutos" }
             "O servidor deu crash {count} {vezes} em {minutes} {mins} e parou. Os crash reports estão em crash-reports/."
+        },
+        Locale.Nb => {
+            let ganger = if count == 1 { "gang" } else { "ganger" }
+            let mins = if minutes == 1 { "minutt" } else { "minutter" }
+            "Serveren krasjet {count} {ganger} på {minutes} {mins} og har stoppet. Krasjrapportene ligger i crash-reports/."
         },
     }
 }
@@ -1074,6 +1210,21 @@ fn quarantine_kind_words(loc: Locale, kind: own String) -> String {
                 kind
             }
         },
+        Locale.Nb => {
+            if kind == "block_entity" {
+                String("blokkentitet")
+            } else if kind == "block_tick" {
+                String("blokk-tick")
+            } else if kind == "fluid_tick" {
+                String("væske-tick")
+            } else if kind == "random_tick" {
+                String("random tick")
+            } else if kind == "command_block" {
+                String("kommandoblokk")
+            } else {
+                kind
+            }
+        },
     }
 }
 
@@ -1085,6 +1236,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
             Locale.Ja => "エンティティ {uuid}（{level} の {x} {y} {z}）",
             Locale.Es => "entidad {uuid} en {x} {y} {z} ({level})",
             Locale.Pt => "entidade {uuid} em {x} {y} {z} ({level})",
+            Locale.Nb => "entitet {uuid} på {x} {y} {z} i {level}",
         }
     } else if kind == "function" {
         match loc {
@@ -1093,6 +1245,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
             Locale.Ja => "ファンクション {function}",
             Locale.Es => "función {function}",
             Locale.Pt => "função {function}",
+            Locale.Nb => "funksjon {function}",
         }
     } else if kind == "plugin" {
         match loc {
@@ -1101,6 +1254,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
             Locale.Ja => "プラグイン {plugin}",
             Locale.Es => "plugin {plugin}",
             Locale.Pt => "plugin {plugin}",
+            Locale.Nb => "plugin {plugin}",
         }
     } else {
         let w = quarantine_kind_words(loc, kind.copy())
@@ -1110,6 +1264,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
             Locale.Ja => "{w}（{level} の {x} {y} {z}）",
             Locale.Es => "{w} en {x} {y} {z} ({level})",
             Locale.Pt => "{w} em {x} {y} {z} ({level})",
+            Locale.Nb => "{w} på {x} {y} {z} i {level}",
         }
     }
     let removed = if kind == "entity" and not saved.is_empty() {
@@ -1119,6 +1274,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
             Locale.Ja => "、削除済み（{saved} に保存）",
             Locale.Es => ", retirada y guardada en {saved}",
             Locale.Pt => ", removida e salva em {saved}",
+            Locale.Nb => ", fjernet og lagret i {saved}",
         }
     } else {
         String()
@@ -1129,6 +1285,7 @@ pub fn quarantine_describe(loc: Locale, id: u32, kind: String, uuid: String, x: 
         Locale.Ja => "{id}：{what}{removed}（隔離日時：{since}）",
         Locale.Es => "{id}: {what}{removed}, desde {since}",
         Locale.Pt => "{id}: {what}{removed}, desde {since}",
+        Locale.Nb => "{id}: {what}{removed}, siden {since}",
     }
 }
 
@@ -1139,6 +1296,7 @@ pub fn cmd_quarantine_empty(loc: Locale) -> String {
         Locale.Ja => String("隔離されている項目はありません"),
         Locale.Es => String("No hay nada en cuarentena"),
         Locale.Pt => String("Não há nada em quarentena"),
+        Locale.Nb => String("Ingenting er i karantene"),
     }
 }
 
@@ -1149,6 +1307,7 @@ pub fn cmd_quarantine_count(loc: Locale, n: usize) -> String {
         Locale.Ja => "クラッシュの原因として {n} 件が隔離されています：",
         Locale.Es => if n == 1 { String("1 elemento en cuarentena tras causar un fallo del servidor:") } else { "{n} elementos en cuarentena tras causar un fallo del servidor:" },
         Locale.Pt => if n == 1 { String("1 item em quarentena depois de causar crash no servidor:") } else { "{n} itens em quarentena depois de causar crash no servidor:" },
+        Locale.Nb => if n == 1 { String("1 ting er satt i karantene fordi den krasjet serveren:") } else { "{n} ting er satt i karantene fordi de krasjet serveren:" },
     }
 }
 
@@ -1159,6 +1318,7 @@ pub fn cmd_quarantine_not_found(loc: Locale, id: u32) -> String {
         Locale.Ja => "番号 {id} の隔離項目は見つかりません",
         Locale.Es => "No hay nada en cuarentena con el ID {id}",
         Locale.Pt => "Não há nada em quarentena com o ID {id}",
+        Locale.Nb => "Ingenting i karantene har ID-en {id}",
     }
 }
 
@@ -1169,6 +1329,7 @@ pub fn cmd_quarantine_no_level(loc: Locale, level: String, id: u32) -> String {
         Locale.Ja => "ディメンション {level} が存在しないため、{id} は隔離のままです",
         Locale.Es => "La dimensión {level} no existe, así que {id} sigue en cuarentena",
         Locale.Pt => "A dimensão {level} não existe, então {id} continua em quarentena",
+        Locale.Nb => "Dimensjonen {level} finnes ikke, så {id} blir værende i karantene",
     }
 }
 
@@ -1179,6 +1340,7 @@ pub fn cmd_quarantine_chunk_unloaded(loc: Locale, x: i32, z: i32, id: u32) -> St
         Locale.Ja => "{x} {z} のチャンクが読み込まれていないため、{id} は隔離のままです。forceload などで読み込んでから再度解除してください",
         Locale.Es => "El chunk en {x} {z} no está cargado, así que {id} sigue en cuarentena: cárgalo (por ejemplo con forceload) y vuelve a liberarlo",
         Locale.Pt => "O chunk em {x} {z} não está carregado, então {id} continua em quarentena: carregue o chunk (por exemplo com forceload) e libere de novo",
+        Locale.Nb => "Chunken på {x} {z} er ikke lastet inn, så {id} blir værende i karantene. Last den inn, for eksempel med forceload, og slipp den fri igjen",
     }
 }
 
@@ -1189,6 +1351,7 @@ pub fn cmd_quarantine_unreadable(loc: Locale, saved: String, id: u32, why: Strin
         Locale.Ja => "{saved} を読み込めないため、{id} は隔離のままです：{why}",
         Locale.Es => "No se puede leer {saved}, así que {id} sigue en cuarentena: {why}",
         Locale.Pt => "Não foi possível ler {saved}, então {id} continua em quarentena: {why}",
+        Locale.Nb => "Klarte ikke å lese {saved}, så {id} blir værende i karantene: {why}",
     }
 }
 
@@ -1199,6 +1362,7 @@ pub fn cmd_quarantine_released(loc: Locale, desc: String) -> String {
         Locale.Ja => "隔離を解除しました：{desc}",
         Locale.Es => "Liberado: {desc}",
         Locale.Pt => "Liberado: {desc}",
+        Locale.Nb => "Sluppet ut av karantene: {desc}",
     }
 }
 
@@ -1213,6 +1377,7 @@ pub fn cmd_update_rcon_denied(loc: Locale) -> String {
         Locale.Ja => String("RCON から update を実行するには calcite.properties で restart-into-from-rcon=true が必要です"),
         Locale.Es => String("Usar update desde RCON requiere restart-into-from-rcon=true en calcite.properties"),
         Locale.Pt => String("Rodar update pelo RCON exige restart-into-from-rcon=true em calcite.properties"),
+        Locale.Nb => String("update fra RCON krever restart-into-from-rcon=true i calcite.properties"),
     }
 }
 
@@ -1223,6 +1388,7 @@ pub fn cmd_update_checking(loc: Locale) -> String {
         Locale.Ja => String("Calcite の更新を確認しています..."),
         Locale.Es => String("Comprobando actualizaciones de Calcite..."),
         Locale.Pt => String("Verificando atualizações do Calcite..."),
+        Locale.Nb => String("Ser etter oppdateringer til Calcite …"),
     }
 }
 
@@ -1233,6 +1399,7 @@ pub fn cmd_update_rolling_back(loc: Locale) -> String {
         Locale.Ja => String("前の Calcite バイナリにロールバックしています..."),
         Locale.Es => String("Volviendo al binario anterior de Calcite..."),
         Locale.Pt => String("Voltando para o binário anterior do Calcite..."),
+        Locale.Nb => String("Ruller tilbake til forrige programfil for Calcite …"),
     }
 }
 
@@ -1243,6 +1410,7 @@ pub fn cmd_update_applying(loc: Locale) -> String {
         Locale.Ja => String("Calcite の更新を確認してダウンロードしています..."),
         Locale.Es => String("Comprobando y descargando la actualización de Calcite..."),
         Locale.Pt => String("Verificando e baixando a atualização do Calcite..."),
+        Locale.Nb => String("Ser etter og laster ned oppdatering til Calcite …"),
     }
 }
 
@@ -1253,6 +1421,7 @@ pub fn cmd_upgrade_rcon_denied(loc: Locale) -> String {
         Locale.Ja => String("RCON から upgrade を実行するには calcite.properties で restart-into-from-rcon=true が必要です"),
         Locale.Es => String("Usar upgrade desde RCON requiere restart-into-from-rcon=true en calcite.properties"),
         Locale.Pt => String("Rodar upgrade pelo RCON exige restart-into-from-rcon=true em calcite.properties"),
+        Locale.Nb => String("upgrade fra RCON krever restart-into-from-rcon=true i calcite.properties"),
     }
 }
 
@@ -1263,6 +1432,7 @@ pub fn cmd_upgrade_checking(loc: Locale) -> String {
         Locale.Ja => String("新しい Minecraft バージョンを確認しています..."),
         Locale.Es => String("Comprobando nuevas versiones de Minecraft..."),
         Locale.Pt => String("Verificando novas versões do Minecraft..."),
+        Locale.Nb => String("Ser etter nyere Minecraft-versjoner …"),
     }
 }
 
@@ -1273,6 +1443,7 @@ pub fn cmd_upgrade_starting(loc: Locale) -> String {
         Locale.Ja => String("Calcite のアップグレードを開始しています..."),
         Locale.Es => String("Iniciando la actualización de versión de Calcite..."),
         Locale.Pt => String("Iniciando o upgrade do Calcite..."),
+        Locale.Nb => String("Starter oppgraderingen av Calcite …"),
     }
 }
 
@@ -1283,6 +1454,7 @@ pub fn update_rejoin(loc: Locale) -> String {
         Locale.Ja => String("サーバーを更新しました。しばらくしてから再接続してください。"),
         Locale.Es => String("El servidor se ha actualizado. Vuelve a entrar en un momento."),
         Locale.Pt => String("O servidor foi atualizado. Entre de novo daqui a pouco."),
+        Locale.Nb => String("Serveren er oppdatert. Koble til igjen om et øyeblikk."),
     }
 }
 
@@ -1293,6 +1465,7 @@ pub fn upgrade_rejoin(loc: Locale, version: String) -> String {
         Locale.Ja => "サーバーを Minecraft {version} にアップグレードしました。クライアントを更新して再接続してください。",
         Locale.Es => "El servidor se actualizó a Minecraft {version}. Actualiza tu cliente y vuelve a entrar.",
         Locale.Pt => "O servidor foi atualizado para o Minecraft {version}. Atualize seu cliente e entre de novo.",
+        Locale.Nb => "Serveren er oppgradert til Minecraft {version}. Oppdater klienten din og koble til igjen.",
     }
 }
 
@@ -1303,6 +1476,7 @@ pub fn updater_plugin_skip(loc: Locale) -> String {
         Locale.Ja => String("プラグインのアップグレードをスキップします（--no-plugins）"),
         Locale.Es => String("Omitiendo actualización de plugins (--no-plugins)"),
         Locale.Pt => String("Pulando atualização de plugins (--no-plugins)"),
+        Locale.Nb => String("Hopper over oppgradering av plugins (--no-plugins)"),
     }
 }
 
@@ -1313,6 +1487,7 @@ pub fn updater_plugin_not_ready(loc: Locale) -> String {
         Locale.Ja => String("プラグインストアの更新（--plugins）はまだ有効ではないため、Calcite サーバー本体のみ更新します"),
         Locale.Es => String("Las actualizaciones desde la tienda de plugins (--plugins) aún no están activas; solo se actualizará el binario de Calcite"),
         Locale.Pt => String("Atualizações pela loja de plugins (--plugins) ainda não estão ativas; atualizando apenas o binário do Calcite"),
+        Locale.Nb => String("Oppdateringer fra pluginbutikken (--plugins) er ikke aktive ennå, så bare programfilen til Calcite-serveren blir oppdatert"),
     }
 }
 
@@ -1323,6 +1498,7 @@ pub fn updater_check_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "更新の確認に失敗しました：{why}",
         Locale.Es => "Error al comprobar actualizaciones: {why}",
         Locale.Pt => "Falha ao verificar atualizações: {why}",
+        Locale.Nb => "Klarte ikke å se etter oppdateringer: {why}",
     }
 }
 
@@ -1333,6 +1509,7 @@ pub fn updater_no_builds_for_mc(loc: Locale, ver: String) -> String {
         Locale.Ja => "Minecraft {ver} 向けの公開ビルドが見つかりませんでした",
         Locale.Es => "No se encontraron compilaciones publicadas para Minecraft {ver}",
         Locale.Pt => "Nenhuma build publicada encontrada para o Minecraft {ver}",
+        Locale.Nb => "Fant ingen utgitte versjoner for Minecraft {ver}",
     }
 }
 
@@ -1344,6 +1521,7 @@ pub fn updater_available(loc: Locale, ver: String, tag: String, lat_short: Strin
             Locale.Ja => "、{changes} 件の変更",
             Locale.Es => if changes == 1 { String(", 1 cambio") } else { ", {changes} cambios" },
             Locale.Pt => if changes == 1 { String(", 1 alteração") } else { ", {changes} alterações" },
+            Locale.Nb => if changes == 1 { String(", 1 endring") } else { ", {changes} endringer" },
         }
     } else {
         String()
@@ -1354,6 +1532,7 @@ pub fn updater_available(loc: Locale, ver: String, tag: String, lat_short: Strin
         Locale.Ja => "Minecraft {ver} の更新があります：{tag}（{lat_short}{changes_note}、現在 {cur_short}）。'update' でホット再起動して更新できます。",
         Locale.Es => "Hay una actualización disponible para Minecraft {ver}: {tag} ({lat_short}{changes_note}; en uso {cur_short}). Ejecuta 'update' para reiniciar en caliente.",
         Locale.Pt => "Há uma atualização disponível para o Minecraft {ver}: {tag} ({lat_short}{changes_note}; rodando {cur_short}). Execute 'update' para reiniciar sem queda.",
+        Locale.Nb => "Oppdatering tilgjengelig for Minecraft {ver}: {tag} ({lat_short}{changes_note}, du kjører {cur_short}). Kjør «update» for å ta den i bruk med hot restart.",
     }
 }
 
@@ -1364,6 +1543,7 @@ pub fn updater_up_to_date(loc: Locale, ver: String, tag: String, lat_short: Stri
         Locale.Ja => "Calcite は Minecraft {ver} の最新版です（{tag}、{lat_short}）",
         Locale.Es => "Calcite ya está al día en Minecraft {ver} ({tag}, {lat_short})",
         Locale.Pt => "O Calcite já está atualizado no Minecraft {ver} ({tag}, {lat_short})",
+        Locale.Nb => "Calcite er oppdatert på Minecraft {ver} ({tag}, {lat_short})",
     }
 }
 
@@ -1374,6 +1554,7 @@ pub fn updater_newer_mc(loc: Locale, ver: String, tag: String) -> String {
         Locale.Ja => "新しい Minecraft バージョンが利用可能です：{ver}（{tag}）。'upgrade {ver}' でアップグレードできます。",
         Locale.Es => "Hay una versión más reciente de Minecraft disponible: {ver} ({tag}). Ejecuta 'upgrade {ver}' para actualizar.",
         Locale.Pt => "Há uma versão mais nova do Minecraft disponível: {ver} ({tag}). Execute 'upgrade {ver}' para fazer o upgrade.",
+        Locale.Nb => "En nyere Minecraft-versjon er tilgjengelig: {ver} ({tag}). Kjør «upgrade {ver}» for å oppgradere.",
     }
 }
 
@@ -1384,6 +1565,7 @@ pub fn updater_upgrade_check_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "アップグレードの確認に失敗しました：{why}",
         Locale.Es => "Error al comprobar actualizaciones de versión: {why}",
         Locale.Pt => "Falha ao verificar upgrades: {why}",
+        Locale.Nb => "Klarte ikke å se etter oppgraderinger: {why}",
     }
 }
 
@@ -1394,6 +1576,7 @@ pub fn updater_already_newest_mc(loc: Locale, ver: String) -> String {
         Locale.Ja => "Minecraft {ver} はすでに利用可能な最新の Calcite バージョンです",
         Locale.Es => "Minecraft {ver} ya es la versión más reciente disponible de Calcite",
         Locale.Pt => "O Minecraft {ver} já é a versão mais nova disponível do Calcite",
+        Locale.Nb => "Minecraft {ver} er allerede den nyeste versjonen Calcite finnes for",
     }
 }
 
@@ -1404,6 +1587,7 @@ pub fn updater_available_upgrades(loc: Locale, ver: String, list: String) -> Str
         Locale.Ja => "Minecraft {ver} からアップグレード可能なバージョン：{list}。'upgrade' または 'upgrade <version>' を実行してください。",
         Locale.Es => "Actualizaciones disponibles desde Minecraft {ver}: {list}. Ejecuta 'upgrade' o 'upgrade <version>'.",
         Locale.Pt => "Upgrades disponíveis a partir do Minecraft {ver}: {list}. Execute 'upgrade' ou 'upgrade <version>'.",
+        Locale.Nb => "Tilgjengelige Minecraft-oppgraderinger fra {ver}: {list}. Kjør «upgrade» eller «upgrade <version>».",
     }
 }
 
@@ -1415,6 +1599,7 @@ pub fn updater_no_target_archive(loc: Locale, is_upgrade: bool) -> String {
             Locale.Ja => String("アップグレードできません：このプラットフォーム向けの Calcite 公開ビルドがありません"),
             Locale.Es => String("No se puede actualizar de versión: no hay archivo publicado de Calcite para esta plataforma"),
             Locale.Pt => String("Não dá para fazer upgrade: não há build publicada do Calcite para esta plataforma"),
+            Locale.Nb => String("Kan ikke oppgradere: det finnes ingen utgitt Calcite-versjon for denne plattformen"),
         }
     }
     return match loc {
@@ -1423,6 +1608,7 @@ pub fn updater_no_target_archive(loc: Locale, is_upgrade: bool) -> String {
         Locale.Ja => String("更新できません：このプラットフォーム向けの Calcite 公開ビルドがありません"),
         Locale.Es => String("No se puede actualizar: no hay archivo publicado de Calcite para esta plataforma"),
         Locale.Pt => String("Não dá para atualizar: não há build publicada do Calcite para esta plataforma"),
+        Locale.Nb => String("Kan ikke oppdatere: det finnes ingen utgitt Calcite-versjon for denne plattformen"),
     }
 }
 
@@ -1433,6 +1619,7 @@ pub fn updater_dev_build(loc: Locale, ver: String) -> String {
         Locale.Ja => "これはローカル開発ビルドです（リリースビルドではありません）。最新の Minecraft {ver} ビルドに置き換えるには 'update --force' を実行してください。",
         Locale.Es => "Esta es una compilación local de desarrollo. Ejecuta 'update --force' para reemplazarla por la última compilación de Minecraft {ver}.",
         Locale.Pt => "Esta é uma build local de desenvolvimento. Execute 'update --force' para trocá-la pela build mais recente do Minecraft {ver}.",
+        Locale.Nb => "Dette er en lokal utviklerversjon, ikke en offisiell utgivelse. Kjør «update --force» for å bytte den ut med den nyeste versjonen for Minecraft {ver}.",
     }
 }
 
@@ -1443,6 +1630,7 @@ pub fn updater_update_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "更新に失敗しました：{why}",
         Locale.Es => "Error en la actualización: {why}",
         Locale.Pt => "Falha na atualização: {why}",
+        Locale.Nb => "Klarte ikke å oppdatere: {why}",
     }
 }
 
@@ -1453,6 +1641,7 @@ pub fn updater_already_latest_build(loc: Locale, ver: String, tag: String) -> St
         Locale.Ja => "すでに Minecraft {ver} の最新ビルド（{tag}）です",
         Locale.Es => "Ya estás en la última compilación de Minecraft {ver} ({tag})",
         Locale.Pt => "Você já está na build mais recente do Minecraft {ver} ({tag})",
+        Locale.Nb => "Du har allerede den nyeste versjonen for Minecraft {ver} ({tag})",
     }
 }
 
@@ -1463,6 +1652,7 @@ pub fn updater_invalid_tag(loc: Locale, tag: String) -> String {
         Locale.Ja => "無効なリリースタグ `{tag}` を拒否しました",
         Locale.Es => "Etiqueta de versión no válida rechazada: `{tag}`",
         Locale.Pt => "Tag de release inválida recusada: `{tag}`",
+        Locale.Nb => "Godtar ikke den ugyldige utgivelsestaggen `{tag}`",
     }
 }
 
@@ -1473,6 +1663,7 @@ pub fn updater_downloading(loc: Locale, tag: String, target: String) -> String {
         Locale.Ja => "GitHub Releases から {tag}（{target}）をダウンロードしています...",
         Locale.Es => "Descargando {tag} ({target}) desde GitHub Releases...",
         Locale.Pt => "Baixando {tag} ({target}) do GitHub Releases...",
+        Locale.Nb => "Laster ned {tag} ({target}) fra GitHub Releases …",
     }
 }
 
@@ -1483,6 +1674,7 @@ pub fn updater_staged(loc: Locale, tag: String, prev: String) -> String {
         Locale.Ja => "SHA-256 を検証し、{tag} を配置しました（以前のバイナリは {prev} に保存）",
         Locale.Es => "SHA-256 verificado y {tag} preparado (binario anterior guardado en {prev})",
         Locale.Pt => "SHA-256 verificado e {tag} pronto (binário anterior salvo em {prev})",
+        Locale.Nb => "SHA-256 er sjekket, og {tag} er lagt klar (forrige programfil er lagret i {prev})",
     }
 }
 
@@ -1493,6 +1685,7 @@ pub fn updater_upgrade_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "アップグレードに失敗しました：{why}",
         Locale.Es => "Error en la actualización de versión: {why}",
         Locale.Pt => "Falha no upgrade: {why}",
+        Locale.Nb => "Klarte ikke å oppgradere: {why}",
     }
 }
 
@@ -1503,6 +1696,7 @@ pub fn updater_no_upgrade_releases(loc: Locale) -> String {
         Locale.Ja => String("アップグレード可能なリリースが見つかりませんでした"),
         Locale.Es => String("No se encontraron versiones disponibles para actualizar"),
         Locale.Pt => String("Nenhuma versão encontrada para upgrade"),
+        Locale.Nb => String("Fant ingen utgivelser å oppgradere til"),
     }
 }
 
@@ -1513,6 +1707,7 @@ pub fn updater_no_release_for_mc(loc: Locale, ver: String) -> String {
         Locale.Ja => "Minecraft {ver} 向けの公開 Calcite リリースが見つかりませんでした",
         Locale.Es => "No se encontró ninguna versión publicada de Calcite para Minecraft {ver}",
         Locale.Pt => "Nenhuma release publicada do Calcite encontrada para o Minecraft {ver}",
+        Locale.Nb => "Fant ingen utgitt Calcite-versjon for Minecraft {ver}",
     }
 }
 
@@ -1523,6 +1718,7 @@ pub fn updater_refuse_downgrade(loc: Locale, cur: String, target: String) -> Str
         Locale.Ja => "Minecraft {cur} から {target} へのダウングレードは拒否しました（ワールドデータは安全にダウングレードできません）",
         Locale.Es => "No se permite bajar de Minecraft {cur} a {target}: los mundos de Minecraft no se pueden degradar de forma segura",
         Locale.Pt => "Downgrade de Minecraft {cur} para {target} recusado: saves de mundo do Minecraft não podem ser rebaixados com segurança",
+        Locale.Nb => "Nedgraderer ikke fra Minecraft {cur} til {target}: Minecraft-verdener kan ikke nedgraderes trygt",
     }
 }
 
@@ -1533,6 +1729,7 @@ pub fn updater_same_mc_use_update(loc: Locale, ver: String) -> String {
         Locale.Ja => "すでに Minecraft {ver} を実行中です。同じバージョンの更新には 'update' を使ってください。",
         Locale.Es => "Ya estás en Minecraft {ver}. Usa 'update' para compilaciones de la misma versión.",
         Locale.Pt => "Você já está no Minecraft {ver}. Use 'update' para builds da mesma versão.",
+        Locale.Nb => "Du er allerede på Minecraft {ver}. Bruk «update» for nyere Calcite-versjoner til samme Minecraft-versjon.",
     }
 }
 
@@ -1543,6 +1740,7 @@ pub fn updater_backing_up(loc: Locale, world: String, ver: String) -> String {
         Locale.Ja => "Minecraft {ver} へのアップグレード前にワールド {world} をバックアップしています...",
         Locale.Es => "Haciendo copia de seguridad del mundo {world} antes de actualizar a Minecraft {ver}...",
         Locale.Pt => "Fazendo backup do mundo {world} antes do upgrade para o Minecraft {ver}...",
+        Locale.Nb => "Tar sikkerhetskopi av verdenen {world} før oppgraderingen til Minecraft {ver} …",
     }
 }
 
@@ -1553,6 +1751,7 @@ pub fn updater_backup_saved(loc: Locale, dest: String) -> String {
         Locale.Ja => "ワールドのバックアップを {dest} に保存しました",
         Locale.Es => "Copia de seguridad del mundo guardada en {dest}",
         Locale.Pt => "Backup do mundo salvo em {dest}",
+        Locale.Nb => "Sikkerhetskopien av verdenen er lagret i {dest}",
     }
 }
 
@@ -1563,6 +1762,7 @@ pub fn updater_backup_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "アップグレード前のバックアップに失敗しました（{why}）。アップグレードを中止します（スキップするには --no-backup）",
         Locale.Es => "Error al crear la copia de seguridad ({why}); actualización cancelada (usa --no-backup para omitirla)",
         Locale.Pt => "Falha no backup antes do upgrade ({why}); upgrade cancelado (use --no-backup para pular)",
+        Locale.Nb => "Klarte ikke å ta sikkerhetskopi før oppgraderingen ({why}), så oppgraderingen er avbrutt. Bruk --no-backup for å hoppe over sikkerhetskopien",
     }
 }
 
@@ -1573,6 +1773,7 @@ pub fn updater_downloading_upgrade(loc: Locale, ver: String, tag: String, target
         Locale.Ja => "GitHub Releases から Minecraft {ver}（{tag}、{target}）をダウンロードしています...",
         Locale.Es => "Descargando Minecraft {ver} ({tag}, {target}) desde GitHub Releases...",
         Locale.Pt => "Baixando Minecraft {ver} ({tag}, {target}) do GitHub Releases...",
+        Locale.Nb => "Laster ned Minecraft {ver} ({tag}, {target}) fra GitHub Releases …",
     }
 }
 
@@ -1583,6 +1784,7 @@ pub fn updater_staged_upgrade(loc: Locale, ver: String, tag: String, prev: Strin
         Locale.Ja => "SHA-256 を検証し、Minecraft {ver}（{tag}）を配置しました（以前のバイナリは {prev} に保存）",
         Locale.Es => "SHA-256 verificado y Minecraft {ver} preparado ({tag}; binario anterior guardado en {prev})",
         Locale.Pt => "SHA-256 verificado e Minecraft {ver} pronto ({tag}; binário anterior salvo em {prev})",
+        Locale.Nb => "SHA-256 er sjekket, og Minecraft {ver} er lagt klar ({tag}, forrige programfil er lagret i {prev})",
     }
 }
 
@@ -1593,6 +1795,7 @@ pub fn updater_rollback_ok(loc: Locale) -> String {
         Locale.Ja => String("以前のバイナリを復元しました。ホット再起動します..."),
         Locale.Es => String("Binario anterior restaurado; reiniciando en caliente..."),
         Locale.Pt => String("Binário anterior restaurado; reiniciando sem queda..."),
+        Locale.Nb => String("Forrige programfil er hentet tilbake. Gjør en hot restart …"),
     }
 }
 
@@ -1603,6 +1806,7 @@ pub fn updater_rollback_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "ロールバックに失敗しました：{why}",
         Locale.Es => "Error al revertir: {why}",
         Locale.Pt => "Falha ao reverter: {why}",
+        Locale.Nb => "Klarte ikke å rulle tilbake: {why}",
     }
 }
 
@@ -1614,6 +1818,7 @@ pub fn updater_waiting_empty(loc: Locale, tag: String, hot: bool) -> String {
             Locale.Ja => "更新 {tag} の準備ができました。プレイヤーが 0 人になり次第ホット再起動します",
             Locale.Es => "Actualización {tag} lista; esperando a que no haya jugadores conectados para reiniciar en caliente",
             Locale.Pt => "Atualização {tag} pronta; aguardando ficar sem jogadores online para reiniciar sem queda",
+            Locale.Nb => "Oppdateringen {tag} er lagt klar og tas i bruk med hot restart når ingen er pålogget",
         }
     }
     return match loc {
@@ -1622,6 +1827,7 @@ pub fn updater_waiting_empty(loc: Locale, tag: String, hot: bool) -> String {
         Locale.Ja => "更新 {tag} の準備ができました。プレイヤーが 0 人になり次第再起動します",
         Locale.Es => "Actualización {tag} lista; esperando a que no haya jugadores conectados para reiniciar",
         Locale.Pt => "Atualização {tag} pronta; aguardando ficar sem jogadores online para reiniciar",
+        Locale.Nb => "Oppdateringen {tag} er lagt klar, og serveren starter på nytt når ingen er pålogget",
     }
 }
 
@@ -1633,6 +1839,7 @@ pub fn updater_empty_restarting(loc: Locale, tag: String, hot: bool) -> String {
             Locale.Ja => "サーバーが空になったため、準備済みの更新 {tag} へホット再起動します",
             Locale.Es => "El servidor está vacío; reiniciando en caliente a la actualización {tag}",
             Locale.Pt => "Servidor vazio; reiniciando sem queda para a atualização {tag}",
+            Locale.Nb => "Ingen er pålogget, så serveren bytter til oppdateringen {tag} med hot restart",
         }
     }
     return match loc {
@@ -1641,6 +1848,7 @@ pub fn updater_empty_restarting(loc: Locale, tag: String, hot: bool) -> String {
         Locale.Ja => "サーバーが空になったため、準備済みの更新 {tag} へ再起動します",
         Locale.Es => "El servidor está vacío; reiniciando a la actualización {tag}",
         Locale.Pt => "Servidor vazio; reiniciando para a atualização {tag}",
+        Locale.Nb => "Ingen er pålogget, så serveren starter på nytt med oppdateringen {tag}",
     }
 }
 
@@ -1651,6 +1859,7 @@ pub fn updater_waiting_restart(loc: Locale, tag: String) -> String {
         Locale.Ja => "更新 {tag} の準備ができました。進行中の再起動が完了し次第適用します",
         Locale.Es => "Actualización {tag} lista; esperando a que termine el reinicio en curso para aplicarla",
         Locale.Pt => "Atualização {tag} pronta; aguardando o término do reinício em andamento para aplicá-la",
+        Locale.Nb => "Oppdateringen {tag} er lagt klar og venter til omstarten som pågår, er ferdig",
     }
 }
 
@@ -1661,6 +1870,7 @@ pub fn updater_restart_resuming(loc: Locale, tag: String) -> String {
         Locale.Ja => "前の再起動が完了しました。準備済みの更新 {tag} へホット再起動します",
         Locale.Es => "El reinicio anterior terminó; reiniciando en caliente a la actualización {tag}",
         Locale.Pt => "O reinício anterior terminou; reiniciando sem queda para a atualização {tag}",
+        Locale.Nb => "Forrige omstart er ferdig. Bytter til oppdateringen {tag} med hot restart",
     }
 }
 
@@ -1671,6 +1881,7 @@ pub fn updater_handoff_forwarding(loc: Locale, tag: String) -> String {
         Locale.Ja => "準備済みの更新 {tag} を新しいサーバープロセスへ引き継ぎます",
         Locale.Es => "Reenviando la actualización lista {tag} al nuevo proceso del servidor",
         Locale.Pt => "Repassando a atualização pronta {tag} para o novo processo do servidor",
+        Locale.Nb => "Sender oppdateringen {tag}, som er lagt klar, videre til den nye serverprosessen",
     }
 }
 
@@ -1682,6 +1893,7 @@ pub fn updater_handoff_received(loc: Locale, tag: String, wait_empty: bool) -> S
             Locale.Ja => "前のサーバーから準備済みの更新 {tag} を引き継ぎました。プレイヤーが 0 人になり次第ホット再起動します",
             Locale.Es => "Se heredó la actualización lista {tag} del servidor anterior; esperando a que no haya jugadores conectados para reiniciar en caliente",
             Locale.Pt => "Atualização pronta {tag} herdada do servidor anterior; aguardando ficar sem jogadores online para reiniciar sem queda",
+            Locale.Nb => "Overtok oppdateringen {tag} fra forrige server. Den tas i bruk med hot restart når ingen er pålogget",
         }
     }
     return match loc {
@@ -1690,6 +1902,7 @@ pub fn updater_handoff_received(loc: Locale, tag: String, wait_empty: bool) -> S
         Locale.Ja => "前のサーバーから準備済みの更新 {tag} を引き継ぎました。準備ができ次第ホット再起動して適用します",
         Locale.Es => "Se heredó la actualización lista {tag} del servidor anterior; se reiniciará en caliente para aplicarla en cuanto esté listo",
         Locale.Pt => "Atualização pronta {tag} herdada do servidor anterior; o servidor reiniciará sem queda assim que estiver pronto",
+        Locale.Nb => "Overtok oppdateringen {tag} fra forrige server. Den tas i bruk med hot restart når alt er klart",
     }
 }
 
@@ -1701,6 +1914,7 @@ pub fn updater_start_rolled_back(loc: Locale, probation: bool) -> String {
             Locale.Ja => String("更新後のバイナリが安定稼働チェックに失敗したため、以前のバイナリに戻しました"),
             Locale.Es => String("El nuevo binario no superó la comprobación tras el arranque; se restauró el anterior"),
             Locale.Pt => String("O novo binário falhou na verificação pós-reinício; revertido para o binário anterior"),
+            Locale.Nb => String("Den oppdaterte programfilen besto ikke prøvetiden, så den forrige er tatt i bruk igjen"),
         }
     }
     return match loc {
@@ -1709,6 +1923,7 @@ pub fn updater_start_rolled_back(loc: Locale, probation: bool) -> String {
         Locale.Ja => String("更新後のバイナリの起動に失敗したため、以前のバイナリに戻しました"),
         Locale.Es => String("El nuevo binario no pudo arrancar; se restauró el anterior"),
         Locale.Pt => String("O novo binário não conseguiu iniciar; revertido para o binário anterior"),
+        Locale.Nb => String("Den oppdaterte programfilen startet ikke, så den forrige er tatt i bruk igjen"),
     }
 }
 
@@ -1720,6 +1935,7 @@ pub fn updater_start_rollback_failed(loc: Locale, probation: bool, why: String) 
             Locale.Ja => "更新後のバイナリが安定稼働チェックに失敗し、ロールバックにも失敗しました：{why}",
             Locale.Es => "El nuevo binario no superó la comprobación y falló la reversión: {why}",
             Locale.Pt => "O novo binário falhou na verificação e não foi possível reverter: {why}",
+            Locale.Nb => "Den oppdaterte programfilen besto ikke prøvetiden, og det gikk heller ikke å rulle tilbake: {why}",
         }
     }
     return match loc {
@@ -1728,6 +1944,7 @@ pub fn updater_start_rollback_failed(loc: Locale, probation: bool, why: String) 
         Locale.Ja => "更新後のバイナリの起動に失敗し、ロールバックにも失敗しました：{why}",
         Locale.Es => "El nuevo binario no pudo arrancar y falló la reversión: {why}",
         Locale.Pt => "O novo binário não conseguiu iniciar e não foi possível reverter: {why}",
+        Locale.Nb => "Den oppdaterte programfilen startet ikke, og det gikk heller ikke å rulle tilbake: {why}",
     }
 }
 
@@ -1742,6 +1959,7 @@ pub fn login_throttled(loc: Locale) -> String {
         Locale.Ja => String("前回の接続試行から間がありません。少し待ってから再接続してください。"),
         Locale.Es => String("Intentaste entrar demasiado pronto tras tu último intento. Espera un momento y vuelve a intentarlo."),
         Locale.Pt => String("Você tentou entrar rápido demais depois da última tentativa. Espere um pouco e tente de novo."),
+        Locale.Nb => String("Du prøvde å koble til for kort tid etter forrige forsøk. Vent litt, og koble til igjen."),
     }
 }
 
@@ -1752,6 +1970,7 @@ pub fn velocity_direct(loc: Locale) -> String {
         Locale.Ja => String("このサーバーには Velocity プロキシ経由でのみ参加できます"),
         Locale.Es => String("Este servidor solo permite entrar a través de su proxy Velocity"),
         Locale.Pt => String("Este servidor só aceita conexões pelo proxy Velocity"),
+        Locale.Nb => String("Denne serveren slipper bare inn spillere gjennom Velocity-proxyen sin"),
     }
 }
 
@@ -1762,6 +1981,7 @@ pub fn velocity_unsigned(loc: Locale) -> String {
         Locale.Ja => String("Velocity から送信されたプレイヤーデータを検証できませんでした：velocity-secret が一致しません"),
         Locale.Es => String("El servidor no pudo verificar los datos enviados por Velocity: velocity-secret no coincide con el secreto de Velocity"),
         Locale.Pt => String("O servidor não conseguiu validar os dados enviados pelo Velocity: o velocity-secret não bate com o segredo do Velocity"),
+        Locale.Nb => String("Serveren kunne ikke bekrefte spillerdataene fra Velocity: velocity-secret stemmer ikke med forwarding secret i Velocity"),
     }
 }
 
@@ -1772,6 +1992,7 @@ pub fn velocity_version(loc: Locale, got: i32, max_v: i32) -> String {
         Locale.Ja => "Velocity からバージョン {got} のプレイヤーデータが送信されましたが、このサーバーは {max_v} までしか対応していません",
         Locale.Es => "Velocity envió la versión {got} de sus datos de jugador, pero el servidor solo lee hasta la {max_v}",
         Locale.Pt => "O Velocity enviou a versão {got} dos dados de jogador, mas o servidor lê só até a {max_v}",
+        Locale.Nb => "Velocity sendte versjon {got} av spillerdataene, men serveren leser bare opp til versjon {max_v}",
     }
 }
 
@@ -1782,6 +2003,7 @@ pub fn velocity_malformed(loc: Locale) -> String {
         Locale.Ja => String("Velocity から送信されたプレイヤーデータを読み取れませんでした"),
         Locale.Es => String("El servidor no pudo leer los datos de jugador enviados por Velocity"),
         Locale.Pt => String("O servidor não conseguiu ler os dados de jogador enviados pelo Velocity"),
+        Locale.Nb => String("Serveren klarte ikke å lese spillerdataene fra Velocity"),
     }
 }
 
@@ -1796,6 +2018,7 @@ pub fn cmd_unrun(loc: Locale) -> String {
         Locale.Ja => String("Calcite はこのコマンドにまだ対応していません"),
         Locale.Es => String("Calcite todavía no ejecuta este comando"),
         Locale.Pt => String("O Calcite ainda não executa este comando"),
+        Locale.Nb => String("Calcite kan ikke kjøre denne kommandoen ennå"),
     }
 }
 
@@ -1806,6 +2029,7 @@ pub fn cmd_cant_change_data(loc: Locale, kind: String) -> String {
         Locale.Ja => "Calcite は {kind} のデータ変更にまだ対応していません",
         Locale.Es => "Calcite todavía no puede modificar los datos de {kind}",
         Locale.Pt => "O Calcite ainda não consegue alterar os dados de {kind}",
+        Locale.Nb => "Calcite kan ikke endre dataene til {kind} ennå",
     }
 }
 
@@ -1816,6 +2040,7 @@ pub fn cmd_cant_change_data_no_reg(loc: Locale, what: String) -> String {
         Locale.Ja => "レジストリがないため、Calcite は {what} のデータを変更できません",
         Locale.Es => "Calcite no puede modificar los datos de {what} sin registros",
         Locale.Pt => "O Calcite não consegue alterar os dados de {what} sem registros",
+        Locale.Nb => "Calcite kan ikke endre dataene til {what} uten registrene",
     }
 }
 
@@ -1826,6 +2051,7 @@ pub fn cmd_cant_run_test_kind(loc: Locale, kind: String) -> String {
         Locale.Ja => "Calcite は {kind} テストの実行にまだ対応していません",
         Locale.Es => "Calcite todavía no ejecuta pruebas de tipo {kind}",
         Locale.Pt => "O Calcite ainda não roda testes do tipo {kind}",
+        Locale.Nb => "Calcite kan ikke kjøre {kind}-tester ennå",
     }
 }
 
@@ -1836,6 +2062,7 @@ pub fn cmd_cant_load_test_chunk(loc: Locale) -> String {
         Locale.Ja => String("Calcite はテスト用のチャンク読み込みにまだ対応していません"),
         Locale.Es => String("Calcite todavía no puede cargar un chunk para una prueba"),
         Locale.Pt => String("O Calcite ainda não consegue carregar um chunk para um teste"),
+        Locale.Nb => String("Calcite kan ikke laste inn en chunk for en test ennå"),
     }
 }
 
@@ -1846,6 +2073,7 @@ pub fn cmd_cant_set_blocks(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションではブロックを設置できません"),
         Locale.Es => String("Calcite no puede colocar bloques en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue definir blocos em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke sette blokker i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1856,6 +2084,7 @@ pub fn cmd_cant_look_blocks(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションではブロックを参照できません"),
         Locale.Es => String("Calcite no puede consultar bloques en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue ler blocos em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke se på blokker i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1866,6 +2095,7 @@ pub fn cmd_cant_look_blocks_yet(loc: Locale) -> String {
         Locale.Ja => String("Calcite はブロック参照にまだ対応していません"),
         Locale.Es => String("Calcite todavía no puede consultar bloques"),
         Locale.Pt => String("O Calcite ainda não consegue ler blocos"),
+        Locale.Nb => String("Calcite kan ikke se på blokker ennå"),
     }
 }
 
@@ -1876,6 +2106,7 @@ pub fn cmd_cant_clear_tests(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションではテストを消去できません"),
         Locale.Es => String("Calcite no puede limpiar pruebas en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue limpar testes em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke fjerne tester i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1886,6 +2117,7 @@ pub fn cmd_cant_compute_no_loot(loc: Locale) -> String {
         Locale.Ja => String("ルートデータのないディメンションでは計算できません"),
         Locale.Es => String("Calcite no puede calcular en una dimensión sin sus tablas de botín"),
         Locale.Pt => String("O Calcite não consegue calcular em uma dimensão sem as loot tables dela"),
+        Locale.Nb => String("Calcite kan ikke regne ut dette i en dimensjon uten loot-data"),
     }
 }
 
@@ -1896,6 +2128,7 @@ pub fn cmd_cant_compute_no_blocks(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションでは計算できません"),
         Locale.Es => String("Calcite no puede calcular en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue calcular em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke regne ut dette i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1906,6 +2139,7 @@ pub fn cmd_cant_test_items(loc: Locale) -> String {
         Locale.Ja => String("ワールドのレジストリがないため、アイテムを判定できません"),
         Locale.Es => String("Calcite no puede comprobar objetos sin los registros del mundo"),
         Locale.Pt => String("O Calcite não consegue testar itens sem os registros do mundo"),
+        Locale.Nb => String("Calcite kan ikke teste items uten registrene til verdenen"),
     }
 }
 
@@ -1916,6 +2150,7 @@ pub fn cmd_cant_test_predicates_no_loot(loc: Locale) -> String {
         Locale.Ja => String("ルートデータのないディメンションでは述語を評価できません"),
         Locale.Es => String("Calcite no puede evaluar predicados en una dimensión sin sus tablas de botín"),
         Locale.Pt => String("O Calcite não consegue avaliar predicados em uma dimensão sem as loot tables dela"),
+        Locale.Nb => String("Calcite kan ikke teste predikater i en dimensjon uten loot-data"),
     }
 }
 
@@ -1926,6 +2161,7 @@ pub fn cmd_cant_test_predicates_no_blocks(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションでは述語を評価できません"),
         Locale.Es => String("Calcite no puede evaluar predicados en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue avaliar predicados em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke teste predikater i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1936,6 +2172,7 @@ pub fn cmd_cant_make_items(loc: Locale) -> String {
         Locale.Ja => String("ワールドのレジストリがないため、アイテムを生成できません"),
         Locale.Es => String("Calcite no puede crear objetos sin los registros del mundo"),
         Locale.Pt => String("O Calcite não consegue criar itens sem os registros do mundo"),
+        Locale.Nb => String("Calcite kan ikke lage items uten registrene til verdenen"),
     }
 }
 
@@ -1946,6 +2183,7 @@ pub fn cmd_cant_test_blocks(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションではブロックを判定できません"),
         Locale.Es => String("Calcite no puede comprobar bloques en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue testar blocos em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke teste blokker i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1956,6 +2194,7 @@ pub fn cmd_cant_test_blocks_yet(loc: Locale) -> String {
         Locale.Ja => String("Calcite はブロック判定にまだ対応していません"),
         Locale.Es => String("Calcite todavía no puede comprobar bloques"),
         Locale.Pt => String("O Calcite ainda não consegue testar blocos"),
+        Locale.Nb => String("Calcite kan ikke teste blokker ennå"),
     }
 }
 
@@ -1966,6 +2205,7 @@ pub fn cmd_cant_random_seq(loc: Locale) -> String {
         Locale.Ja => String("このディメンションにはランダムシーケンスがないため取得できません"),
         Locale.Es => String("Calcite no puede leer secuencias aleatorias en una dimensión que no las tiene"),
         Locale.Pt => String("O Calcite não consegue usar sequências aleatórias em uma dimensão que não as tem"),
+        Locale.Nb => String("Calcite kan ikke trekke fra tilfeldige sekvenser i en dimensjon som ikke har dem"),
     }
 }
 
@@ -1976,6 +2216,7 @@ pub fn cmd_cant_spread_entities(loc: Locale) -> String {
         Locale.Ja => String("ブロックデータのないディメンションではエンティティを分散配置できません"),
         Locale.Es => String("Calcite no puede dispersar entidades en una dimensión sin sus bloques"),
         Locale.Pt => String("O Calcite não consegue espalhar entidades em uma dimensão sem os blocos dela"),
+        Locale.Nb => String("Calcite kan ikke spre entiteter i en dimensjon uten blokkdata"),
     }
 }
 
@@ -1986,6 +2227,7 @@ pub fn cmd_cant_vibration_entity(loc: Locale) -> String {
         Locale.Ja => String("エンティティ宛の振動パーティクルは送信できません（バニラのストリームコーデックでも書き出せません）"),
         Locale.Es => String("Calcite no puede enviar una vibración a una entidad, algo que el códec de vanilla tampoco puede escribir"),
         Locale.Pt => String("O Calcite não consegue enviar uma vibração para uma entidade, o que o codec do vanilla também não grava"),
+        Locale.Nb => String("Calcite kan ikke sende en vibrasjon til en entitet, og det kan heller ikke vanillas stream codec skrive"),
     }
 }
 
@@ -1996,6 +2238,7 @@ pub fn cmd_cant_roll_loot(loc: Locale) -> String {
         Locale.Ja => String("ワールドデータがないため、ルートを生成できません"),
         Locale.Es => String("Calcite no puede generar botín sin los datos del mundo"),
         Locale.Pt => String("O Calcite não consegue gerar loot sem os dados do mundo"),
+        Locale.Nb => String("Calcite kan ikke trekke loot uten dataene til verdenen"),
     }
 }
 
@@ -2006,6 +2249,7 @@ pub fn cmd_cant_grant_advancements(loc: Locale) -> String {
         Locale.Ja => String("ワールドの進捗データがないため、進捗を付与できません"),
         Locale.Es => String("Calcite no puede otorgar progresos sin los progresos del mundo"),
         Locale.Pt => String("O Calcite não consegue conceder conquistas sem os dados de conquistas do mundo"),
+        Locale.Nb => String("Calcite kan ikke gi advancements uten advancementene til verdenen"),
     }
 }
 
@@ -2016,6 +2260,7 @@ pub fn cmd_cant_give_recipes(loc: Locale) -> String {
         Locale.Ja => String("ワールドのレシピデータがないため、レシピを付与できません"),
         Locale.Es => String("Calcite no puede entregar recetas sin las recetas del mundo"),
         Locale.Pt => String("O Calcite não consegue dar receitas sem as receitas do mundo"),
+        Locale.Nb => String("Calcite kan ikke gi oppskrifter uten oppskriftene til verdenen"),
     }
 }
 
@@ -2026,6 +2271,7 @@ pub fn cmd_cant_enchant_no_reg(loc: Locale) -> String {
         Locale.Ja => String("ワールドのレジストリがないため、エンチャントできません"),
         Locale.Es => String("Calcite no puede encantar sin los registros del mundo"),
         Locale.Pt => String("O Calcite não consegue encantar sem os registros do mundo"),
+        Locale.Nb => String("Calcite kan ikke enchante uten registrene til verdenen"),
     }
 }
 
@@ -2036,6 +2282,7 @@ pub fn cmd_cant_enchant_no_codecs(loc: Locale) -> String {
         Locale.Ja => String("アイテムコーデックがないため、エンチャントできません"),
         Locale.Es => String("Calcite no puede encantar sin los códecs de objetos"),
         Locale.Pt => String("O Calcite não consegue encantar sem os codecs de itens"),
+        Locale.Nb => String("Calcite kan ikke enchante uten kodekene til itemene"),
     }
 }
 
@@ -2046,6 +2293,7 @@ pub fn cmd_cant_summon_mobs(loc: Locale) -> String {
         Locale.Ja => String("モブデータがないため、モブを召喚できません"),
         Locale.Es => String("Calcite no puede invocar mobs sin sus datos"),
         Locale.Pt => String("O Calcite não consegue invocar mobs sem os dados deles"),
+        Locale.Nb => String("Calcite kan ikke summone mobs uten dataene deres"),
     }
 }
 
@@ -2056,6 +2304,7 @@ pub fn cmd_cant_summon_no_codecs(loc: Locale, name: String) -> String {
         Locale.Ja => "コーデックがないため、{name} を召喚できません",
         Locale.Es => "Calcite no puede invocar {name} sin sus códecs",
         Locale.Pt => "O Calcite não consegue invocar {name} sem os codecs dele",
+        Locale.Nb => "Calcite kan ikke summone {name} uten kodekene",
     }
 }
 
@@ -2066,6 +2315,7 @@ pub fn cmd_cant_summon_yet(loc: Locale, name: String) -> String {
         Locale.Ja => "Calcite は {name} の召喚にまだ対応していません",
         Locale.Es => "Calcite todavía no puede invocar {name}",
         Locale.Pt => "O Calcite ainda não consegue invocar {name}",
+        Locale.Nb => "Calcite kan ikke summone {name} ennå",
     }
 }
 
@@ -2076,6 +2326,7 @@ pub fn cmd_no_clock(loc: Locale, id: String) -> String {
         Locale.Ja => "Calcite にクロック {id} は存在しません",
         Locale.Es => "Calcite no tiene el reloj {id}",
         Locale.Pt => "O Calcite não tem o relógio {id}",
+        Locale.Nb => "Calcite har ingen klokke {id}",
     }
 }
 
@@ -2086,6 +2337,7 @@ pub fn cmd_no_timeline(loc: Locale, id: String) -> String {
         Locale.Ja => "Calcite にタイムライン {id} は存在しません",
         Locale.Es => "Calcite no tiene la línea temporal {id}",
         Locale.Pt => "O Calcite não tem a linha do tempo {id}",
+        Locale.Nb => "Calcite har ingen tidslinje {id}",
     }
 }
 
@@ -2096,6 +2348,7 @@ pub fn cmd_invalid_selector_component(loc: Locale, pattern: String) -> String {
         Locale.Ja => "無効なセレクターコンポーネント：{pattern}",
         Locale.Es => "Componente de selector no válido: {pattern}",
         Locale.Pt => "Componente de seletor inválido: {pattern}",
+        Locale.Nb => "Ugyldig del av selektor: {pattern}",
     }
 }
 
@@ -2110,6 +2363,7 @@ pub fn card_ready_in(loc: Locale, version: String) -> String {
         Locale.Ja => "Minecraft {version} · 起動時間",
         Locale.Es => "Minecraft {version} · listo en",
         Locale.Pt => "Minecraft {version} · pronto em",
+        Locale.Nb => "Minecraft {version} · klar på",
     }
 }
 
@@ -2120,6 +2374,7 @@ pub fn card_label_address(loc: Locale) -> str {
         Locale.Ja => "アドレス",
         Locale.Es => "Dirección",
         Locale.Pt => "Endereço",
+        Locale.Nb => "Adresse",
     }
 }
 
@@ -2130,6 +2385,7 @@ pub fn card_label_accounts(loc: Locale) -> str {
         Locale.Ja => "アカウント",
         Locale.Es => "Cuentas",
         Locale.Pt => "Contas",
+        Locale.Nb => "Kontoer",
     }
 }
 
@@ -2140,6 +2396,7 @@ pub fn card_label_world(loc: Locale) -> str {
         Locale.Ja => "ワールド",
         Locale.Es => "Mundo",
         Locale.Pt => "Mundo",
+        Locale.Nb => "Verden",
     }
 }
 
@@ -2150,6 +2407,7 @@ pub fn card_label_players(loc: Locale) -> str {
         Locale.Ja => "プレイヤー",
         Locale.Es => "Jugadores",
         Locale.Pt => "Jogadores",
+        Locale.Nb => "Spillere",
     }
 }
 
@@ -2160,6 +2418,7 @@ pub fn card_accounts_online(loc: Locale) -> String {
         Locale.Ja => String("Mojang で認証"),
         Locale.Es => String("verificadas con Mojang"),
         Locale.Pt => String("verificadas com a Mojang"),
+        Locale.Nb => String("sjekket med Mojang"),
     }
 }
 
@@ -2170,6 +2429,7 @@ pub fn card_accounts_offline(loc: Locale) -> String {
         Locale.Ja => String("未検証：オフラインモードのため、誰でも任意の名前で参加できます"),
         Locale.Es => String("sin verificar: modo offline, cualquiera puede entrar con cualquier nombre"),
         Locale.Pt => String("sem verificação: modo offline, qualquer um pode entrar com qualquer nome"),
+        Locale.Nb => String("ikke sjekket: offline-modus, så hvem som helst kan koble til med hvilket som helst navn"),
     }
 }
 
@@ -2180,6 +2440,7 @@ pub fn card_accounts_offline_hint(loc: Locale) -> String {
         Locale.Ja => String("認証を有効にするには server.properties で online-mode=true を設定してください"),
         Locale.Es => String("establece online-mode=true en server.properties para verificarlas"),
         Locale.Pt => String("defina online-mode=true em server.properties para verificar"),
+        Locale.Nb => String("skriv online-mode=true i server.properties for å sjekke dem"),
     }
 }
 
@@ -2190,6 +2451,7 @@ pub fn card_accounts_velocity(loc: Locale) -> String {
         Locale.Ja => String("Velocity プロキシで認証（プロキシ経由のみ許可）"),
         Locale.Es => String("verificadas por el proxy Velocity, única vía de entrada"),
         Locale.Pt => String("verificadas pelo proxy Velocity, único jeito de entrar"),
+        Locale.Nb => String("sjekket av Velocity-proxyen, som er eneste vei inn"),
     }
 }
 
@@ -2200,6 +2462,7 @@ pub fn card_world_line(loc: Locale, world: String, view: i32, sim: i32) -> Strin
         Locale.Ja => "{world}、描画距離 {view} チャンク、シミュレーション距離 {sim} チャンク",
         Locale.Es => "{world}, {view} chunks de visión, {sim} simulados",
         Locale.Pt => "{world}, {view} chunks de visão, {sim} simulados",
+        Locale.Nb => "{world}, {view} synlige chunker, {sim} simulerte",
     }
 }
 
@@ -2210,6 +2473,7 @@ pub fn card_players_max(loc: Locale, max: i32) -> String {
         Locale.Ja => "最大 {max} 人",
         Locale.Es => "hasta {max}",
         Locale.Pt => "até {max}",
+        Locale.Nb => "opptil {max}",
     }
 }
 
@@ -2220,6 +2484,7 @@ pub fn card_players_whitelist_empty(loc: Locale, max: i32) -> String {
         Locale.Ja => "最大 {max} 人（ホワイトリストが有効ですが空のため、誰も参加できません）",
         Locale.Es => "hasta {max}, pero la whitelist está activa y vacía, así que nadie puede entrar",
         Locale.Pt => "até {max}, mas a whitelist está ligada e vazia, então ninguém consegue entrar",
+        Locale.Nb => "opptil {max}, men hvitelisten er på og tom, så ingen kan koble til",
     }
 }
 
@@ -2230,6 +2495,7 @@ pub fn card_players_whitelist_empty_hint(loc: Locale) -> String {
         Locale.Ja => String("コンソールで 'whitelist add <name>' または 'whitelist off' を実行するか、server.properties で white-list=false に設定してください"),
         Locale.Es => String("ejecuta 'whitelist add <name>' o 'whitelist off' en la consola, o pon white-list=false en server.properties"),
         Locale.Pt => String("rode 'whitelist add <name>' ou 'whitelist off' no console, ou defina white-list=false em server.properties"),
+        Locale.Nb => String("kjør «whitelist add <name>» eller «whitelist off» i konsollen, eller skriv white-list=false i server.properties"),
     }
 }
 
@@ -2241,6 +2507,7 @@ pub fn card_players_whitelist_count(loc: Locale, max: i32, count: usize) -> Stri
             Locale.Ja => "最大 {max} 人、ホワイトリスト許可の 1 人のみ",
             Locale.Es => "hasta {max}, solo el jugador permitido por la whitelist",
             Locale.Pt => "até {max}, só o único jogador liberado pela whitelist",
+            Locale.Nb => "opptil {max}, bare den ene som hvitelisten slipper inn",
         }
     }
     return match loc {
@@ -2249,6 +2516,7 @@ pub fn card_players_whitelist_count(loc: Locale, max: i32, count: usize) -> Stri
         Locale.Ja => "最大 {max} 人、ホワイトリスト許可の {count} 人のみ",
         Locale.Es => "hasta {max}, solo los {count} permitidos por la whitelist",
         Locale.Pt => "até {max}, só os {count} liberados pela whitelist",
+        Locale.Nb => "opptil {max}, bare de {count} som hvitelisten slipper inn",
     }
 }
 
@@ -2260,6 +2528,7 @@ pub fn card_made_files(loc: Locale, files: List<String>) -> String {
         Locale.Ja => "既定値で {listed} を作成しました。",
         Locale.Es => "Se creó {listed} con todos los ajustes por defecto.",
         Locale.Pt => "Criado {listed}, com todas as configurações no padrão.",
+        Locale.Nb => "Lagde {listed} med alle innstillinger satt til standard.",
     }
 }
 
@@ -2272,6 +2541,7 @@ pub fn dash_stopping(loc: Locale) -> String {
         Locale.Ja => String("停止中"),
         Locale.Es => String("deteniendo"),
         Locale.Pt => String("parando"),
+        Locale.Nb => String("stopper"),
     }
 }
 
@@ -2282,6 +2552,7 @@ pub fn dash_ctrl_c(loc: Locale) -> String {
         Locale.Ja => String("もう一度 Ctrl+C で即座に終了"),
         Locale.Es => String("Ctrl+C termina de inmediato"),
         Locale.Pt => String("Ctrl+C encerra na hora"),
+        Locale.Nb => String("Ctrl+C avslutter med en gang"),
     }
 }
 
@@ -2292,6 +2563,7 @@ pub fn dash_starting(loc: Locale) -> String {
         Locale.Ja => String("起動中"),
         Locale.Es => String("iniciando"),
         Locale.Pt => String("iniciando"),
+        Locale.Nb => String("starter"),
     }
 }
 
@@ -2302,6 +2574,7 @@ pub fn dash_players(loc: Locale) -> str {
         Locale.Ja => "プレイヤー",
         Locale.Es => "jugadores",
         Locale.Pt => "jogadores",
+        Locale.Nb => "spillere",
     }
 }
 
@@ -2312,6 +2585,7 @@ pub fn dash_chunks(loc: Locale, count: usize) -> str {
         Locale.Ja => "チャンク",
         Locale.Es => if count == 1 { "chunk" } else { "chunks" },
         Locale.Pt => if count == 1 { "chunk" } else { "chunks" },
+        Locale.Nb => if count == 1 { "chunk" } else { "chunker" },
     }
 }
 
@@ -2322,6 +2596,7 @@ pub fn dash_pregen(loc: Locale) -> str {
         Locale.Ja => "事前生成",
         Locale.Es => "pregen",
         Locale.Pt => "pré-geração",
+        Locale.Nb => "pregen",
     }
 }
 
@@ -2332,6 +2607,7 @@ pub fn dash_chunks_per_sec(loc: Locale) -> str {
         Locale.Ja => "チャンク/秒",
         Locale.Es => "chunks/s",
         Locale.Pt => "chunks/s",
+        Locale.Nb => "chunker/s",
     }
 }
 
@@ -2342,6 +2618,7 @@ pub fn dash_up(loc: Locale) -> str {
         Locale.Ja => "稼働",
         Locale.Es => "activo",
         Locale.Pt => "no ar",
+        Locale.Nb => "oppe",
     }
 }
 
@@ -2352,6 +2629,7 @@ pub fn dash_ended_ctrl_c(loc: Locale) -> String {
         Locale.Ja => String("2 回目の Ctrl+C を受け、停止を待たずに終了しました"),
         Locale.Es => String("Terminado tras un segundo Ctrl+C, sin esperar a que el servidor se detenga"),
         Locale.Pt => String("Encerrado no segundo Ctrl+C, sem esperar o servidor parar"),
+        Locale.Nb => String("Avsluttet ved andre Ctrl+C uten å vente på at serveren stopper"),
     }
 }
 
@@ -2364,6 +2642,7 @@ pub fn console_unsigned(loc: Locale) -> str {
         Locale.Ja => "  未署名",
         Locale.Es => "  sin firmar",
         Locale.Pt => "  sem assinatura",
+        Locale.Nb => "  usignert",
     }
 }
 
@@ -2374,6 +2653,7 @@ pub fn console_stopping(loc: Locale) -> String {
         Locale.Ja => String("サーバーを停止しています"),
         Locale.Es => String("Deteniendo el servidor"),
         Locale.Pt => String("Parando o servidor"),
+        Locale.Nb => String("Stopper"),
     }
 }
 
@@ -2384,6 +2664,7 @@ pub fn console_saving_world(loc: Locale) -> String {
         Locale.Ja => String("ワールドを保存しています"),
         Locale.Es => String("Guardando el mundo"),
         Locale.Pt => String("Salvando o mundo"),
+        Locale.Nb => String("Lagrer verdenen"),
     }
 }
 
@@ -2396,6 +2677,7 @@ pub fn console_joined(loc: Locale, name: String, address: String) -> String {
             Locale.Ja => "{name} が参加しました（{addr}）",
             Locale.Es => "{name} entró desde {addr}",
             Locale.Pt => "{name} entrou de {addr}",
+            Locale.Nb => "{name} kom inn fra {addr}",
         }
     }
     return match loc {
@@ -2404,6 +2686,7 @@ pub fn console_joined(loc: Locale, name: String, address: String) -> String {
         Locale.Ja => "{name} が参加しました",
         Locale.Es => "{name} entró",
         Locale.Pt => "{name} entrou",
+        Locale.Nb => "{name} kom inn",
     }
 }
 
@@ -2414,6 +2697,7 @@ pub fn console_left(loc: Locale, name: String, reason: String) -> String {
         Locale.Ja => "{name} が退出しました：{reason}",
         Locale.Es => "{name} salió: {reason}",
         Locale.Pt => "{name} saiu: {reason}",
+        Locale.Nb => "{name} forlot spillet: {reason}",
     }
 }
 
@@ -2424,6 +2708,7 @@ pub fn console_turned_away(loc: Locale, user: String, reason: String) -> String 
         Locale.Ja => "{user} の接続を拒否しました：{reason}",
         Locale.Es => "Se rechazó a {user}: {reason}",
         Locale.Pt => "{user} foi barrado: {reason}",
+        Locale.Nb => "Avviste {user}: {reason}",
     }
 }
 
@@ -2434,6 +2719,7 @@ pub fn console_eula_hint(loc: Locale, link: str) -> String {
         Locale.Ja => "Minecraft の EULA（{link}）に同意するには eula.txt に eula=true と設定し、サーバーを再起動してください",
         Locale.Es => "Cambia eula=true en eula.txt para aceptar el EULA de Minecraft ({link}) y vuelve a iniciar el servidor",
         Locale.Pt => "Defina eula=true em eula.txt para aceitar o EULA do Minecraft ({link}) e inicie o servidor de novo",
+        Locale.Nb => "Skriv eula=true i eula.txt for å godta Minecrafts EULA ({link}), og start serveren på nytt",
     }
 }
 
@@ -2444,6 +2730,7 @@ pub fn console_after_crash(loc: Locale, report: String) -> String {
         Locale.Ja => "クラッシュ後にサーバーを再起動しました。クラッシュレポート：{report}",
         Locale.Es => "Servidor reiniciado tras un fallo. El informe está en {report}",
         Locale.Pt => "Servidor reiniciado depois de um crash. O crash report está em {report}",
+        Locale.Nb => "Startet igjen etter et krasj. Krasjrapporten ligger i {report}",
     }
 }
 
@@ -2455,6 +2742,7 @@ pub fn console_overload(loc: Locale, ms: u64, ticks: u64, window_s: u64, avg_ms:
             Locale.Ja => "直近 {window_s} 秒で合計 {ms} ms 遅延（平均 {avg_ms} ms/ティック）、{ticks} ティックをスキップ",
             Locale.Es => "{ms} ms de retraso acumulado en los últimos {window_s} s (media {avg_ms} ms/tick), omitiendo {ticks} ticks",
             Locale.Pt => "{ms} ms de atraso acumulado nos últimos {window_s} s (média {avg_ms} ms/tick), pulando {ticks} ticks",
+            Locale.Nb => "{ms} ms på etterskudd de siste {window_s} s (snitt {avg_ms} ms/tick), hopper over {ticks} tick",
         }
     }
     return match loc {
@@ -2463,6 +2751,7 @@ pub fn console_overload(loc: Locale, ms: u64, ticks: u64, window_s: u64, avg_ms:
         Locale.Ja => "{ms} ms 遅延、{ticks} ティックをスキップ",
         Locale.Es => "{ms} ms de retraso, omitiendo {ticks} ticks",
         Locale.Pt => "{ms} ms de atraso, pulando {ticks} ticks",
+        Locale.Nb => "{ms} ms på etterskudd, hopper over {ticks} tick",
     }
 }
 
@@ -2473,6 +2762,7 @@ pub fn console_bad_port(loc: Locale, port: i32) -> String {
         Locale.Ja => "ポート {port} で待ち受けできません：ポート番号は 0〜65535 の範囲にしてください",
         Locale.Es => "No se puede escuchar en el puerto {port}: debe estar entre 0 y 65535",
         Locale.Pt => "Não foi possível escutar na porta {port}: a porta precisa estar entre 0 e 65535",
+        Locale.Nb => "Kan ikke lytte på port {port}: en port er fra 0 til 65535",
     }
 }
 
@@ -2483,6 +2773,7 @@ pub fn console_cant_listen(loc: Locale, place: String, why: String) -> String {
         Locale.Ja => "{place} で待ち受けできません：{why}",
         Locale.Es => "No se puede escuchar en {place}: {why}",
         Locale.Pt => "Não foi possível escutar em {place}: {why}",
+        Locale.Nb => "Kan ikke lytte på {place}: {why}",
     }
 }
 
@@ -2493,6 +2784,7 @@ pub fn console_query_running(loc: Locale, ip: String, port: i32) -> String {
         Locale.Ja => "{ip}:{port} で Query に応答中",
         Locale.Es => "Respondiendo consultas Query en {ip}:{port}",
         Locale.Pt => "Respondendo consultas Query em {ip}:{port}",
+        Locale.Nb => "Svarer på spørringer på {ip}:{port}",
     }
 }
 
@@ -2503,6 +2795,7 @@ pub fn console_rcon_running(loc: Locale, ip: String, port: i32) -> String {
         Locale.Ja => "{ip}:{port} で RCON が待ち受け中",
         Locale.Es => "RCON escuchando en {ip}:{port}",
         Locale.Pt => "RCON escutando em {ip}:{port}",
+        Locale.Nb => "RCON lytter på {ip}:{port}",
     }
 }
 
@@ -2513,6 +2806,7 @@ pub fn console_mgmt_cant_start(loc: Locale, cause: String) -> String {
         Locale.Ja => "管理サーバーを起動できません：{cause}",
         Locale.Es => "El servidor de gestión no puede arrancar: {cause}",
         Locale.Pt => "O servidor de gerenciamento não pôde iniciar: {cause}",
+        Locale.Nb => "Administrasjonsserveren kan ikke starte: {cause}",
     }
 }
 
@@ -2523,6 +2817,7 @@ pub fn console_heartbeat(loc: Locale, url: str) -> String {
         Locale.Ja => "1 時間ごとに {url} へ匿名ハートビートを送信します（無効にするには calcite.properties で heartbeat=false）",
         Locale.Es => "Enviando señal anónima cada hora a {url} (pon heartbeat=false en calcite.properties para desactivarla)",
         Locale.Pt => "Enviando heartbeat anônimo a cada hora para {url} (defina heartbeat=false em calcite.properties para desativar)",
+        Locale.Nb => "Sender en anonym heartbeat hver time til {url} (skriv heartbeat=false i calcite.properties for å slå det av)",
     }
 }
 
@@ -2533,6 +2828,7 @@ pub fn console_quarantined_startup(loc: Locale, desc: String, id: u32) -> String
         Locale.Ja => "クラッシュ後に隔離されました：{desc}。`quarantine release {id}` で解除できます",
         Locale.Es => "Puesto en cuarentena tras un fallo: {desc}. `quarantine release {id}` lo devuelve",
         Locale.Pt => "Colocado em quarentena após crash: {desc}. `quarantine release {id}` libera de volta",
+        Locale.Nb => "Satt i karantene etter et krasj: {desc}. `quarantine release {id}` slipper den inn igjen",
     }
 }
 
@@ -2543,6 +2839,7 @@ pub fn console_quarantine_removed(loc: Locale, kind: String, uuid: String, path:
         Locale.Ja => "クラッシュの原因となった {kind} {uuid} を削除しました（{path} に保存）",
         Locale.Es => "Se retiró {kind} {uuid} por causar un fallo; guardado en {path}",
         Locale.Pt => "Removido {kind} {uuid} por causar crash; salvo em {path}",
+        Locale.Nb => "Fjernet {kind} {uuid}, som fikk serveren til å krasje. Den er lagret i {path}",
     }
 }
 
@@ -2553,6 +2850,7 @@ pub fn console_restart_transfer_unreachable(loc: Locale, host: String, port: u16
         Locale.Ja => "再起動中：{host}:{port} から応答がないため、プレイヤーに再接続を案内します",
         Locale.Es => "Reiniciando: nada responde en {host}:{port}, se avisará a los jugadores para que vuelvan a entrar",
         Locale.Pt => "Reiniciando: nada responde em {host}:{port}, avisando os jogadores para entrarem de novo",
+        Locale.Nb => "Starter på nytt: ingen svarer på {host}:{port}, så spillerne får beskjed om å koble til igjen",
     }
 }
 
@@ -2563,6 +2861,7 @@ pub fn console_restart_transfer_no_target(loc: Locale) -> String {
         Locale.Ja => String("再起動中：プレイヤーに再接続を案内します"),
         Locale.Es => String("Reiniciando: se avisará a los jugadores para que vuelvan a entrar"),
         Locale.Pt => String("Reiniciando: avisando os jogadores para entrarem de novo"),
+        Locale.Nb => String("Starter på nytt: spillerne får beskjed om å koble til igjen"),
     }
 }
 
@@ -2573,6 +2872,7 @@ pub fn console_restart_failed_timeout(loc: Locale, seconds: i32) -> String {
         Locale.Ja => "再起動に失敗したため、プレイヤーを維持したまま稼働を続けます：{seconds} 秒以内に準備完了しませんでした",
         Locale.Es => "El reinicio falló y el servidor sigue con sus jugadores: el nuevo proceso no estuvo listo en {seconds} segundos",
         Locale.Pt => "O reinício falhou e o servidor continua com os jogadores: o novo processo não ficou pronto em {seconds} segundos",
+        Locale.Nb => "Omstarten gikk ikke, så serveren kjører videre med spillerne: den sa ikke fra at den var klar innen {seconds} sekunder",
     }
 }
 
@@ -2583,6 +2883,7 @@ pub fn console_restart_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "再起動に失敗したため、プレイヤーを維持したまま稼働を続けます：{why}",
         Locale.Es => "El reinicio falló y el servidor sigue con sus jugadores: {why}",
         Locale.Pt => "O reinício falhou e o servidor continua com os jogadores: {why}",
+        Locale.Nb => "Omstarten gikk ikke, så serveren kjører videre med spillerne: {why}",
     }
 }
 
@@ -2593,6 +2894,7 @@ pub fn console_restart_failed_after(loc: Locale, players: String, why: String) -
         Locale.Ja => "新プロセス引き継ぎ後に再起動が失敗したため、元のサーバーが稼働を続けます（{players}）：{why}",
         Locale.Es => "El reinicio falló tras tomar el control el nuevo proceso; el servidor continúa ({players}): {why}",
         Locale.Pt => "O reinício falhou depois que o novo processo assumiu; o servidor continua ({players}): {why}",
+        Locale.Nb => "Omstarten gikk ikke etter at den nye prosessen tok over, så serveren kjører videre, {players}: {why}",
     }
 }
 
@@ -2603,6 +2905,7 @@ pub fn config_velocity_missing_secret(loc: Locale) -> String {
         Locale.Ja => String("calcite.properties で velocity-forwarding が有効ですが velocity-secret が空です。Velocity の forwarding.secret の内容を設定してください"),
         Locale.Es => String("velocity-forwarding está activado en calcite.properties, pero velocity-secret está vacío: pon el contenido de forwarding.secret de Velocity"),
         Locale.Pt => String("velocity-forwarding está ativado em calcite.properties, mas velocity-secret está vazio: preencha com o conteúdo do forwarding.secret do Velocity"),
+        Locale.Nb => String("velocity-forwarding er på i calcite.properties, men velocity-secret er tom: sett den til teksten i forwarding.secret fra Velocity"),
     }
 }
 
@@ -2618,6 +2921,10 @@ pub fn log_watchdog_stop(loc: Locale, took: String) -> String {
         Locale.Ja => "1 ティックに {took} 秒かかり max-tick-time の上限を超えたため、サーバーを停止します",
         Locale.Es => "Un tick tardó {took} segundos, más de lo que permite max-tick-time; el servidor se detiene",
         Locale.Pt => "Um tick levou {took} segundos, acima do limite de max-tick-time; parando o servidor",
+        Locale.Nb => {
+            let t = took.replace(".", ",")
+            "En tick tok {t} sekunder, mer enn max-tick-time tillater, så serveren stopper"
+        },
     }
 }
 
@@ -2628,6 +2935,7 @@ pub fn log_force_upgrade_start(loc: Locale) -> String {
         Locale.Ja => String("--forceUpgrade の指定に従い、ワールドのチャンクをアップグレードしています"),
         Locale.Es => String("Actualizando los chunks del mundo según --forceUpgrade"),
         Locale.Pt => String("Atualizando os chunks do mundo conforme --forceUpgrade"),
+        Locale.Nb => String("Oppgraderer chunkene i verdenen, slik --forceUpgrade ber om"),
     }
 }
 
@@ -2638,6 +2946,7 @@ pub fn log_force_upgrade_error(loc: Locale, pos: String) -> String {
         Locale.Ja => "データフィクサーがチャンク {pos} をアップグレードできなかったため、ワールドのアップグレードを中止しました",
         Locale.Es => "El data fixer no pudo actualizar el chunk {pos}; se detuvo la actualización del mundo",
         Locale.Pt => "O data fixer não conseguiu atualizar o chunk {pos}; atualização do mundo interrompida",
+        Locale.Nb => "Datafikseren klarte ikke å oppgradere chunken {pos}, så oppgraderingen av verdenen stoppet",
     }
 }
 
@@ -2648,6 +2957,7 @@ pub fn log_force_upgrade_done(loc: Locale, secs: u64) -> String {
         Locale.Ja => "ワールドのチャンクのアップグレードが完了しました（{secs} 秒）",
         Locale.Es => if secs == 1 { String("Chunks del mundo actualizados en 1 segundo") } else { "Chunks del mundo actualizados en {secs} segundos" },
         Locale.Pt => if secs == 1 { String("Chunks do mundo atualizados em 1 segundo") } else { "Chunks do mundo atualizados em {secs} segundos" },
+        Locale.Nb => if secs == 1 { String("Oppgraderte chunkene i verdenen på 1 sekund") } else { "Oppgraderte chunkene i verdenen på {secs} sekunder" },
     }
 }
 
@@ -2658,6 +2968,7 @@ pub fn log_crash_keeper_crashed(loc: Locale, msg: String) -> String {
         Locale.Ja => "サーバーがクラッシュしました：{msg}",
         Locale.Es => "El servidor falló: {msg}",
         Locale.Pt => "O servidor deu crash: {msg}",
+        Locale.Nb => "Serveren krasjet: {msg}",
     }
 }
 
@@ -2668,6 +2979,7 @@ pub fn log_crash_keeper_late_saves(loc: Locale, late: String) -> String {
         Locale.Ja => "クラッシュ前の保存が一部欠けている可能性があります：{late} が時間内に完了しませんでした",
         Locale.Es => "Puede faltar algún guardado previo al fallo: {late} no terminó a tiempo",
         Locale.Pt => "Parte dos saves antes do crash pode estar faltando: {late} não terminou a tempo",
+        Locale.Nb => "Noe av det som ble lagret før krasjet, kan mangle: {late} ble ikke ferdig i tide",
     }
 }
 
@@ -2678,6 +2990,7 @@ pub fn log_crash_keeper_quarantined(loc: Locale, desc: String, id: u32) -> Strin
         Locale.Ja => "{desc} を隔離しました：`quarantine release {id}` を実行するまでワールドから除外されます",
         Locale.Es => "En cuarentena: {desc}. Seguirá apartado hasta ejecutar `quarantine release {id}`",
         Locale.Pt => "Em quarentena: {desc}. Vai ficar fora do mundo até rodar `quarantine release {id}`",
+        Locale.Nb => "Satte {desc} i karantene: den holdes utenfor verdenen til `quarantine release {id}`",
     }
 }
 
@@ -2688,6 +3001,7 @@ pub fn log_restart_into(loc: Locale, program: String) -> String {
         Locale.Ja => "{program} へ再起動しています",
         Locale.Es => "Reiniciando hacia {program}",
         Locale.Pt => "Reiniciando para {program}",
+        Locale.Nb => "Starter på nytt med {program}",
     }
 }
 
@@ -2698,6 +3012,7 @@ pub fn log_restart_preflushed(loc: Locale, count: usize) -> String {
         Locale.Ja => "凍結前に {count} 個の変更済みチャンクを事前保存しました",
         Locale.Es => "Se guardaron previamente {count} chunks modificados antes de congelar",
         Locale.Pt => "Pré-salvos {count} chunks modificados antes de congelar",
+        Locale.Nb => if count == 1 { String("Skrev 1 endret chunk til disk før frysingen") } else { "Skrev {count} endrede chunker til disk før frysingen" },
     }
 }
 
@@ -2709,6 +3024,7 @@ pub fn log_restart_handed(loc: Locale, players: usize, queued: usize, pid: u32) 
             Locale.Ja => "（未送信 {queued} バイトを含む）",
             Locale.Es => " (con {queued} bytes pendientes de envío)",
             Locale.Pt => " (com {queued} bytes ainda por enviar)",
+            Locale.Nb => ", med {queued} byte som ennå ikke er sendt,",
         }
     } else {
         String()
@@ -2725,6 +3041,10 @@ pub fn log_restart_handed(loc: Locale, players: usize, queued: usize, pid: u32) 
             let p = if players == 1 { "jogador" } else { "jogadores" }
             "{players} {p}{still} passados para o novo processo ({pid}), aguardando resposta"
         },
+        Locale.Nb => {
+            let p = if players == 1 { "spiller" } else { "spillere" }
+            "Ga {players} {p}{still} videre til den nye prosessen ({pid}), venter på den"
+        },
     }
 }
 
@@ -2735,6 +3055,7 @@ pub fn log_restart_needs_unix(loc: Locale) -> String {
         Locale.Ja => String("ホット再起動は Linux または macOS が必要なため、転送による再起動に切り替えます"),
         Locale.Es => String("El reinicio en caliente requiere Linux o macOS; se reiniciará por transferencia"),
         Locale.Pt => String("Reinício sem queda precisa de Linux ou macOS; reiniciando por transferência"),
+        Locale.Nb => String("Hot restart krever Linux eller macOS, så serveren starter på nytt med overføring"),
     }
 }
 
@@ -2745,6 +3066,7 @@ pub fn log_restart_cant_in_place(loc: Locale, why: String) -> String {
         Locale.Ja => "インプレース再起動できません：{why}",
         Locale.Es => "El servidor no puede reiniciar en caliente: {why}",
         Locale.Pt => "O servidor não pode fazer reinício sem queda: {why}",
+        Locale.Nb => "Serveren kan ikke starte på nytt i samme prosess: {why}",
     }
 }
 
@@ -2755,6 +3077,7 @@ pub fn log_restart_no_program(loc: Locale, program: String) -> String {
         Locale.Ja => "再起動できません：{program} にプログラムが見つかりません",
         Locale.Es => "No se puede reiniciar: no existe el ejecutable {program}",
         Locale.Pt => "Não foi possível reiniciar: não há executável em {program}",
+        Locale.Nb => "Kan ikke starte på nytt: det finnes ikke noe program i {program}",
     }
 }
 
@@ -2765,6 +3088,7 @@ pub fn log_restart_new_has_players(loc: Locale, pid: u32, took: i64) -> String {
         Locale.Ja => "新しいプロセス（{pid}）がプレイヤーを引き継ぎました（一時停止から {took} ms）",
         Locale.Es => "El nuevo proceso ({pid}) ya tiene a los jugadores, {took} ms tras la pausa",
         Locale.Pt => "O novo processo ({pid}) já assumiu os jogadores, {took} ms após o congelamento",
+        Locale.Nb => "Den nye prosessen ({pid}) har spillerne, {took} ms etter frysingen",
     }
 }
 
@@ -2775,6 +3099,7 @@ pub fn log_restart_new_running(loc: Locale, pid: u32) -> String {
         Locale.Ja => "新しいプロセス（{pid}）が安定稼働に入ったため、旧プロセスを終了します",
         Locale.Es => "El nuevo proceso ({pid}) está en marcha; este proceso se retira",
         Locale.Pt => "O novo processo ({pid}) está rodando; este processo vai encerrar",
+        Locale.Nb => "Den nye prosessen ({pid}) kjører, så denne slipper taket",
     }
 }
 
@@ -2785,6 +3110,7 @@ pub fn log_restart_new_stopping(loc: Locale, pid: u32) -> String {
         Locale.Ja => "新しいプロセス（{pid}）が要求通り停止しているため、旧プロセスを終了します",
         Locale.Es => "El nuevo proceso ({pid}) se está deteniendo según lo pedido; este proceso se retira",
         Locale.Pt => "O novo processo ({pid}) está parando conforme pedido; este processo vai encerrar",
+        Locale.Nb => "Den nye prosessen ({pid}) stopper, slik den ble bedt om, så denne slipper taket",
     }
 }
 
@@ -2795,6 +3121,7 @@ pub fn log_restart_transfer_fallback(loc: Locale, reason: String) -> String {
         Locale.Ja => "{reason} のため、プレイヤーは転送で新しいプロセスへ移動します",
         Locale.Es => "Los jugadores pasarán al nuevo proceso por transferencia: {reason}",
         Locale.Pt => "Os jogadores serão enviados ao novo processo por transferência: {reason}",
+        Locale.Nb => "Spillerne skal sendes til den nye prosessen med overføring, fordi {reason}",
     }
 }
 
@@ -2805,6 +3132,7 @@ pub fn log_restart_transfer_running(loc: Locale, pid: u32) -> String {
         Locale.Ja => "新しいプロセス（{pid}）が起動したため、プレイヤーを転送して旧プロセスを終了します",
         Locale.Es => "El nuevo proceso ({pid}) está listo; transfiriendo a los jugadores y cerrando este proceso",
         Locale.Pt => "O novo processo ({pid}) está rodando; transferindo os jogadores e encerrando este processo",
+        Locale.Nb => "Den nye prosessen ({pid}) kjører, så denne sender spillerne sine dit og slipper taket",
     }
 }
 
@@ -2820,6 +3148,10 @@ pub fn log_restart_transfer_sent(loc: Locale, sent: usize, pid: u32) -> String {
         Locale.Pt => {
             let p = if sent == 1 { "jogador" } else { "jogadores" }
             "{sent} {p} enviados ao novo processo ({pid}) por transferência"
+        },
+        Locale.Nb => {
+            let p = if sent == 1 { "spiller" } else { "spillere" }
+            "Sendte {sent} {p} til den nye prosessen ({pid}) med overføring"
         },
     }
 }
@@ -2837,6 +3169,10 @@ pub fn log_restart_took_over(loc: Locale, came: usize, took: i64) -> String {
             let p = if came == 1 { "jogador" } else { "jogadores" }
             "{came} {p} assumidos, {took} ms após o congelamento do servidor anterior"
         },
+        Locale.Nb => {
+            let p = if came == 1 { "spiller" } else { "spillere" }
+            "Overtok {came} {p}, {took} ms etter at den gamle serveren frøs"
+        },
     }
 }
 
@@ -2847,6 +3183,7 @@ pub fn log_restart_listening_again(loc: Locale, port: u16) -> String {
         Locale.Ja => "ポート {port} での待ち受けを再開しました",
         Locale.Es => "Escuchando de nuevo en el puerto {port}",
         Locale.Pt => "Escutando na porta {port} novamente",
+        Locale.Nb => "Lytter på port {port} igjen",
     }
 }
 
@@ -2857,6 +3194,7 @@ pub fn log_restart_cant_take_over(loc: Locale, why: String) -> String {
         Locale.Ja => "旧サーバーから引き継げませんでした（旧サーバーが稼働を続けます）：{why}",
         Locale.Es => "No se pudo tomar el control del servidor anterior, que sigue en marcha: {why}",
         Locale.Pt => "Não foi possível assumir do servidor anterior, que continua rodando: {why}",
+        Locale.Nb => "Kan ikke ta over fra den gamle serveren, som kjører videre: {why}",
     }
 }
 
@@ -2867,6 +3205,7 @@ pub fn log_restart_cant_carry(loc: Locale, why: String) -> String {
         Locale.Ja => "プレイヤー接続をそのまま引き継げません：{why}",
         Locale.Es => "No se pueden mantener conectadas las sesiones de los jugadores: {why}",
         Locale.Pt => "Não foi possível manter as conexões dos jogadores: {why}",
+        Locale.Nb => "Kan ikke ta med spillerne videre: {why}",
     }
 }
 
@@ -2877,6 +3216,7 @@ pub fn log_restart_port_changed(loc: Locale, bound: u16, old: u16) -> String {
         Locale.Ja => "server-port が変更されました：今後はポート {bound} で待ち受けます（変更前：{old}）",
         Locale.Es => "server-port cambió: escuchando en el puerto {bound} a partir de ahora (antes {old})",
         Locale.Pt => "server-port mudou: escutando na porta {bound} a partir de agora (antes {old})",
+        Locale.Nb => "server-port er endret: lytter på {bound} fra nå av, i stedet for {old}",
     }
 }
 
@@ -2887,6 +3227,7 @@ pub fn log_restart_port_change_failed(loc: Locale, wanted: u16, why: String, kep
         Locale.Ja => "server-port が {wanted} に変更されましたが待ち受けできないため（{why}）、ポート {kept} のまま続行します",
         Locale.Es => "server-port cambió a {wanted}, pero no se puede escuchar allí ({why}); el servidor sigue en el puerto {kept}",
         Locale.Pt => "server-port mudou para {wanted}, mas não foi possível escutar lá ({why}); o servidor continua na porta {kept}",
+        Locale.Nb => "server-port er endret til {wanted}, men det går ikke å lytte der ({why}), så serveren blir på {kept}",
     }
 }
 
@@ -2897,6 +3238,7 @@ pub fn log_restart_ip_changed(loc: Locale, bound: String, old: String) -> String
         Locale.Ja => "server-ip が変更されました：今後は {bound} で待ち受けます（変更前：{old}）",
         Locale.Es => "server-ip cambió: escuchando en {bound} a partir de ahora (antes {old})",
         Locale.Pt => "server-ip mudou: escutando em {bound} a partir de agora (antes {old})",
+        Locale.Nb => "server-ip er endret: lytter på {bound} fra nå av, i stedet for {old}",
     }
 }
 
@@ -2907,6 +3249,7 @@ pub fn log_restart_ip_port_changed(loc: Locale, bound: String, old: String) -> S
         Locale.Ja => "server-ip と server-port が変更されました：今後は {bound} で待ち受けます（変更前：{old}）",
         Locale.Es => "server-ip y server-port cambiaron: escuchando en {bound} a partir de ahora (antes {old})",
         Locale.Pt => "server-ip e server-port mudaram: escutando em {bound} a partir de agora (antes {old})",
+        Locale.Nb => "server-ip og server-port er endret: lytter på {bound} fra nå av, i stedet for {old}",
     }
 }
 
@@ -2917,6 +3260,7 @@ pub fn log_restart_ip_change_failed(loc: Locale, wanted: String, why: String, ke
         Locale.Ja => "server-ip が {wanted} に変更されましたが待ち受けできないため（{why}）、{kept} のまま続行します",
         Locale.Es => "server-ip cambió a {wanted}, pero no se puede escuchar allí ({why}); el servidor sigue en {kept}",
         Locale.Pt => "server-ip mudou para {wanted}, mas não foi possível escutar lá ({why}); o servidor continua em {kept}",
+        Locale.Nb => "server-ip er endret til {wanted}, men det går ikke å lytte der ({why}), så serveren blir på {kept}",
     }
 }
 
@@ -2927,6 +3271,7 @@ pub fn log_restart_ip_port_change_failed(loc: Locale, wanted: String, why: Strin
         Locale.Ja => "server-ip と server-port が {wanted} に変更されましたが待ち受けできないため（{why}）、{kept} のまま続行します",
         Locale.Es => "server-ip y server-port cambiaron a {wanted}, pero no se puede escuchar allí ({why}); el servidor sigue en {kept}",
         Locale.Pt => "server-ip e server-port mudaram para {wanted}, mas não foi possível escutar lá ({why}); o servidor continua em {kept}",
+        Locale.Nb => "server-ip og server-port er endret til {wanted}, men det går ikke å lytte der ({why}), så serveren blir på {kept}",
     }
 }
 
@@ -2937,6 +3282,7 @@ pub fn log_restart_ip_change_lost(loc: Locale, wanted: String, why: String, old:
         Locale.Ja => "**** ポートのバインドに失敗しました：server-ip を {wanted} に変更した後に待ち受けできず（{why}）、元の {old} にも戻せませんでした（{restore_why}）",
         Locale.Es => "**** ERROR AL ENLAZAR EL PUERTO tras cambiar server-ip a {wanted} ({why}), y tampoco se pudo volver a escuchar en {old} ({restore_why})",
         Locale.Pt => "**** FALHA AO VINCULAR A PORTA após alterar server-ip para {wanted} ({why}), e também não foi possível voltar a escutar em {old} ({restore_why})",
+        Locale.Nb => "**** KUNNE IKKE LYTTE PÅ PORTEN etter at server-ip ble endret til {wanted} ({why}), og kunne ikke lytte på {old} igjen ({restore_why})",
     }
 }
 
@@ -2947,6 +3293,7 @@ pub fn log_restart_ip_unknown(loc: Locale, wanted: String) -> String {
         Locale.Ja => "引き継いだ待ち受けソケットのアドレスを取得できなかったため、今回の再起動では server-ip（{wanted}）を適用できませんでした",
         Locale.Es => "No se pudo leer la dirección del socket de escucha heredado, por lo que no se aplicó server-ip ({wanted}) en este reinicio",
         Locale.Pt => "Não foi possível ler o endereço do socket de escuta herdado, portanto server-ip ({wanted}) não foi aplicado neste reinício",
+        Locale.Nb => "Kunne ikke lese adressen til lytteren fra forrige prosess, så server-ip ({wanted}) ble ikke tatt i bruk ved denne omstarten",
     }
 }
 
@@ -2957,6 +3304,7 @@ pub fn log_restart_relisten_after_fail(loc: Locale, addr: String, why: String) -
         Locale.Ja => "再起動失敗後に {addr} で再び待ち受けられませんでした：{why}",
         Locale.Es => "No se pudo volver a escuchar en {addr} tras fallar el reinicio: {why}",
         Locale.Pt => "Não foi possível voltar a escutar em {addr} após a falha no reinício: {why}",
+        Locale.Nb => "Kunne ikke lytte på {addr} igjen etter at omstarten gikk galt: {why}",
     }
 }
 
@@ -2967,6 +3315,7 @@ pub fn log_restart_mgmt_failed(loc: Locale) -> String {
         Locale.Ja => String("再起動後に管理サーバーを起動できませんでした。管理サーバーなしで稼働を続けます"),
         Locale.Es => String("El servidor de gestión no arrancó tras el reinicio; el servidor sigue funcionando sin él"),
         Locale.Pt => String("O servidor de gerenciamento não iniciou após o reinício; o servidor continua sem ele"),
+        Locale.Nb => String("Administrasjonsserveren startet ikke etter omstarten, så serveren kjører videre uten den"),
     }
 }
 
@@ -2977,6 +3326,7 @@ pub fn log_launch_upgraded(loc: Locale, exe: String) -> String {
         Locale.Ja => "アップグレード後のバイナリ {exe} を起動しています",
         Locale.Es => "Iniciando el binario actualizado {exe}",
         Locale.Pt => "Iniciando o binário atualizado {exe}",
+        Locale.Nb => "Starter den oppgraderte programfilen {exe}",
     }
 }
 
@@ -2987,6 +3337,7 @@ pub fn log_launch_updated_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "更新後のバイナリの起動に失敗しました：{why}",
         Locale.Es => "No se pudo iniciar el binario actualizado: {why}",
         Locale.Pt => "Falha ao iniciar o binário atualizado: {why}",
+        Locale.Nb => "Klarte ikke å starte den oppdaterte programfilen: {why}",
     }
 }
 
@@ -2998,6 +3349,7 @@ pub fn log_proxy_holding(loc: Locale, held: usize, sent_away: usize) -> String {
             Locale.Ja => "（参加処理中だった {sent_away} 人には再接続を案内しました）",
             Locale.Es => "; a otros {sent_away} que estaban entrando se les indicó volver a conectarse",
             Locale.Pt => "; outros {sent_away} que estavam entrando foram avisados para entrar de novo",
+            Locale.Nb => ". {sent_away} som var på vei inn, fikk beskjed om å koble til igjen",
         }
     } else {
         String()
@@ -3014,6 +3366,10 @@ pub fn log_proxy_holding(loc: Locale, held: usize, sent_away: usize) -> String {
             let p = if held == 1 { "jogador" } else { "jogadores" }
             "Segurando {held} {p} durante o crash até o servidor voltar{away}"
         },
+        Locale.Nb => {
+            let p = if held == 1 { "spiller" } else { "spillere" }
+            "Holder {held} {p} i konfigurasjonsfasen gjennom krasjet, til serveren er tilbake{away}"
+        },
     }
 }
 
@@ -3024,6 +3380,7 @@ pub fn log_proxy_holding_one(loc: Locale) -> String {
         Locale.Ja => String("サーバー接続が切れたプレイヤー 1 人を復旧中サーバー向けに保持しています"),
         Locale.Es => String("Reteniendo a un jugador cuya conexión con el servidor terminó, para el nuevo servidor"),
         Locale.Pt => String("Segurando um jogador cuja conexão com o servidor caiu, para o servidor que está no ar"),
+        Locale.Nb => String("Holder en spiller som mistet forbindelsen til serveren, for serveren som er oppe"),
     }
 }
 
@@ -3034,6 +3391,7 @@ pub fn log_proxy_resumed(loc: Locale, count: usize, ms: u64) -> String {
         Locale.Ja => "クラッシュ中に保持していた {count} 人のプレイヤーが新サーバーに復帰しました（{ms} ms）",
         Locale.Es => if count == 1 { "El jugador retenido durante el fallo ya está con el nuevo servidor ({ms} ms)" } else { "Los {count} jugadores retenidos durante el fallo ya están con el nuevo servidor ({ms} ms)" },
         Locale.Pt => if count == 1 { "O jogador mantido durante o crash já voltou para o novo servidor ({ms} ms)" } else { "Os {count} jogadores mantidos durante o crash já voltaram para o novo servidor ({ms} ms)" },
+        Locale.Nb => if count == 1 { "Spilleren som ble holdt gjennom krasjet, er på den nye serveren, {ms} ms etter krasjet" } else { "De {count} spillerne som ble holdt gjennom krasjet, er på den nye serveren, {ms} ms etter krasjet" },
     }
 }
 
@@ -3044,6 +3402,7 @@ pub fn log_supervisor_starting_again(loc: Locale) -> String {
         Locale.Ja => String("サーバーを再起動しています"),
         Locale.Es => String("Iniciando el servidor de nuevo"),
         Locale.Pt => String("Iniciando o servidor de novo"),
+        Locale.Nb => String("Starter serveren igjen"),
     }
 }
 
@@ -3054,6 +3413,7 @@ pub fn log_supervisor_crashed_stopping(loc: Locale, how: String, place: String) 
         Locale.Ja => "停止処理中にサーバーがクラッシュしました（{how}）。クラッシュレポート：{place}",
         Locale.Es => "El servidor falló al detenerse ({how}). El informe está en {place}",
         Locale.Pt => "O servidor deu crash enquanto parava ({how}). O crash report está em {place}",
+        Locale.Nb => "Serveren krasjet mens den stoppet ({how}). Krasjrapporten ligger i {place}",
     }
 }
 
@@ -3064,6 +3424,7 @@ pub fn log_supervisor_crashed_count(loc: Locale, how: String, place: String, n: 
         Locale.Ja => "**** サーバーがクラッシュしました（{how}）。クラッシュレポート：{place}（{minutes} 分間で {n}/{limit} 回目、上限到達で停止）",
         Locale.Es => "**** El servidor falló ({how}). Informe en {place} ({n} de {limit} fallos en {minutes} min antes de detener los reinicios)",
         Locale.Pt => "**** O servidor deu crash ({how}). Crash report em {place} ({n} de {limit} crashes em {minutes} min antes de parar os reinícios)",
+        Locale.Nb => "**** Serveren krasjet ({how}). Krasjrapporten ligger i {place}. Det er krasj nummer {n} av {limit} på {minutes} minutter før serveren blir stående stoppet",
     }
 }
 
@@ -3074,6 +3435,10 @@ pub fn log_supervisor_hung(loc: Locale, seconds: u64, players: usize) -> String 
         Locale.Ja => "{players} 人がプレイ中のまま {seconds} 秒間ティックが進まなかったため、サーバーを強制終了して再起動します",
         Locale.Es => "El servidor lleva {seconds} s sin avanzar un tick con {players} jugadores conectados; se reiniciará",
         Locale.Pt => "O servidor ficou {seconds} s sem avançar um tick com {players} jogadores online; encerrando e reiniciando",
+        Locale.Nb => {
+            let p = if players == 1 { "spiller" } else { "spillere" }
+            "Serveren har ikke ticket på {seconds} sekunder med {players} {p} i spillet, så den blir drept og startet igjen"
+        },
     }
 }
 
@@ -3084,6 +3449,7 @@ pub fn log_supervisor_core_dump(loc: Locale) -> String {
         Locale.Ja => String("サーバーがコアダンプを書き出しているため、プレイヤーを保持しています"),
         Locale.Es => String("El servidor está escribiendo un volcado de memoria; reteniendo a los jugadores"),
         Locale.Pt => String("O servidor está gravando o core dump; segurando os jogadores agora"),
+        Locale.Nb => String("Serveren skriver en kjernedump, så spillerne holdes nå"),
     }
 }
 
@@ -3094,6 +3460,7 @@ pub fn log_supervisor_sigusr2_restart(loc: Locale) -> String {
         Locale.Ja => String("SIGUSR2 を受信：サーバーを再起動します"),
         Locale.Es => String("SIGUSR2: iniciando el servidor de nuevo"),
         Locale.Pt => String("SIGUSR2: iniciando o servidor de novo"),
+        Locale.Nb => String("SIGUSR2: starter serveren igjen"),
     }
 }
 
@@ -3104,6 +3471,7 @@ pub fn log_supervisor_ending(loc: Locale, sig: String) -> String {
         Locale.Ja => "{sig} を受信したため、クラッシュ停止状態のまま終了します",
         Locale.Es => "Terminando por {sig} con el servidor detenido tras fallos",
         Locale.Pt => "Encerrando por {sig}, com o servidor parado após crashes",
+        Locale.Nb => "Avslutter ved {sig}, mens serveren står stoppet etter krasjet",
     }
 }
 
@@ -3114,6 +3482,7 @@ pub fn log_supervisor_parked(loc: Locale, n: usize, minutes: i32, written: Strin
         Locale.Ja => "**** {minutes} 分間に {n} 回クラッシュしたためサーバーを停止したままにします。レポート一覧：{written}。ポート応答：{message} 再起動するにはプロセス {pid} へ SIGUSR2、終了するには SIGTERM を送ってください",
         Locale.Es => "**** El servidor falló {n} veces en {minutes} minutos y queda detenido. Lista de informes en {written}. El puerto responde con: {message} Envía SIGUSR2 al proceso {pid} para reiniciar o SIGTERM para salir",
         Locale.Pt => "**** O servidor deu crash {n} vezes em {minutes} minutos e ficou parado. Lista de crash reports em {written}. A porta responde com: {message} Envie SIGUSR2 para o processo {pid} para iniciar de novo, ou SIGTERM para encerrar",
+        Locale.Nb => "**** Serveren krasjet {n} ganger på {minutes} minutter, så den blir stående stoppet. Listen over rapportene ligger i {written}. Porten til serveren svarer med årsaken: {message} Send SIGUSR2 til prosess {pid} for å starte den igjen, eller SIGTERM for å avslutte",
     }
 }
 
@@ -3128,6 +3497,7 @@ pub fn prof_unknown_start_option(loc: Locale, tok: String) -> String {
         Locale.Ja => "不明なオプション '{tok}'（30s のような時間、--share、または --local を指定してください）",
         Locale.Es => "opción desconocida '{tok}' (usa una duración como 30s, --share o --local)",
         Locale.Pt => "opção desconhecida '{tok}' (use uma duração como 30s, --share ou --local)",
+        Locale.Nb => "ukjent valg «{tok}» (bruk en varighet som 30s, --share eller --local)",
     }
 }
 
@@ -3138,6 +3508,7 @@ pub fn prof_invalid_duration(loc: Locale, tok: String) -> String {
         Locale.Ja => "無効な時間指定 '{tok}'（例：15s、2m、500ms）",
         Locale.Es => "duración no válida '{tok}' (ejemplos: 15s, 2m, 500ms)",
         Locale.Pt => "duração inválida '{tok}' (exemplos: 15s, 2m, 500ms)",
+        Locale.Nb => "ugyldig varighet «{tok}» (eksempler: 15s, 2m, 500ms)",
     }
 }
 
@@ -3148,6 +3519,7 @@ pub fn prof_unexpected_arg(loc: Locale, tok: String) -> String {
         Locale.Ja => "予期しない引数 '{tok}'",
         Locale.Es => "argumento inesperado '{tok}'",
         Locale.Pt => "argumento inesperado '{tok}'",
+        Locale.Nb => "uventet argument «{tok}»",
     }
 }
 
@@ -3158,6 +3530,7 @@ pub fn prof_unknown_stop_option(loc: Locale, tok: String) -> String {
         Locale.Ja => "不明なオプション '{tok}'（--share、--private、または --local を指定してください）",
         Locale.Es => "opción desconocida '{tok}' (usa --share, --private o --local)",
         Locale.Pt => "opção desconhecida '{tok}' (use --share, --private ou --local)",
+        Locale.Nb => "ukjent valg «{tok}» (bruk --share, --private eller --local)",
     }
 }
 
@@ -3169,6 +3542,7 @@ pub fn prof_tps_status(loc: Locale, frozen: bool, sprinting: bool, custom_target
             Locale.Ja => String("（一時停止中）"),
             Locale.Es => String(" (congelado)"),
             Locale.Pt => String(" (congelado)"),
+            Locale.Nb => String(" (fryst)"),
         }
     }
     if sprinting {
@@ -3178,6 +3552,7 @@ pub fn prof_tps_status(loc: Locale, frozen: bool, sprinting: bool, custom_target
             Locale.Ja => String("（スプリント中）"),
             Locale.Es => String(" (acelerado)"),
             Locale.Pt => String(" (acelerado)"),
+            Locale.Nb => String(" (sprinter)"),
         }
     }
     if let t = custom_target {
@@ -3187,6 +3562,7 @@ pub fn prof_tps_status(loc: Locale, frozen: bool, sprinting: bool, custom_target
             Locale.Ja => "（目標 {t}）",
             Locale.Es => " (objetivo {t})",
             Locale.Pt => " (alvo {t})",
+            Locale.Nb => " (mål {t})",
         }
     }
     return String()
@@ -3199,6 +3575,7 @@ pub fn prof_mspt_title(loc: Locale) -> String {
         Locale.Ja => String("ティック時間（MSPT）"),
         Locale.Es => String("Tiempos de tick (MSPT)"),
         Locale.Pt => String("Tempo de tick (MSPT)"),
+        Locale.Nb => String("Tick-tider (MSPT)"),
     }
 }
 
@@ -3209,6 +3586,10 @@ pub fn prof_mspt_budget(loc: Locale, ms: String) -> String {
         Locale.Ja => "  上限目安 {ms} ms",
         Locale.Es => "  límite {ms} ms",
         Locale.Pt => "  limite {ms} ms",
+        Locale.Nb => {
+            let m = ms.replace(".", ",")
+            "  budsjett {m} ms"
+        },
     }
 }
 
@@ -3219,6 +3600,7 @@ pub fn prof_mspt_no_ticks(loc: Locale) -> String {
         Locale.Ja => String("まだデータがありません"),
         Locale.Es => String("sin ticks aún"),
         Locale.Pt => String("sem ticks ainda"),
+        Locale.Nb => String("ingen tick ennå"),
     }
 }
 
@@ -3229,6 +3611,7 @@ pub fn prof_top_phases(loc: Locale) -> String {
         Locale.Ja => String("  上位フェーズ："),
         Locale.Es => String("  Fases principales: "),
         Locale.Pt => String("  Fases principais: "),
+        Locale.Nb => String("  Største faser: "),
     }
 }
 
@@ -3239,6 +3622,7 @@ pub fn prof_health_title(loc: Locale) -> String {
         Locale.Ja => String("サーバー状態"),
         Locale.Es => String("Estado del servidor"),
         Locale.Pt => String("Saúde do servidor"),
+        Locale.Nb => String("Serverhelse"),
     }
 }
 
@@ -3249,6 +3633,7 @@ pub fn prof_health_header(loc: Locale, up: String, players: usize, max_players: 
         Locale.Ja => "  稼働 {up}  |  {players}/{max_players} プレイヤー",
         Locale.Es => "  activo {up}  |  {players}/{max_players} jugadores",
         Locale.Pt => "  no ar {up}  |  {players}/{max_players} jogadores",
+        Locale.Nb => "  oppe {up}  |  {players}/{max_players} spillere",
     }
 }
 
@@ -3259,6 +3644,7 @@ pub fn prof_health_profiling_tag(loc: Locale) -> String {
         Locale.Ja => String("  [計測中]"),
         Locale.Es => String("  [perfilando]"),
         Locale.Pt => String("  [perfilando]"),
+        Locale.Nb => String("  [profilerer]"),
     }
 }
 
@@ -3269,6 +3655,7 @@ pub fn prof_health_cores(loc: Locale, cpus: u32) -> String {
         Locale.Ja => "（{cpus} コア）  |  RAM：",
         Locale.Es => if cpus == 1 { String(" (1 núcleo)  |  RAM: ") } else { " ({cpus} núcleos)  |  RAM: " },
         Locale.Pt => if cpus == 1 { String(" (1 núcleo)  |  RAM: ") } else { " ({cpus} núcleos)  |  RAM: " },
+        Locale.Nb => if cpus == 1 { String(" (1 kjerne)  |  RAM: ") } else { " ({cpus} kjerner)  |  RAM: " },
     }
 }
 
@@ -3279,6 +3666,7 @@ pub fn prof_health_chunks_word(loc: Locale) -> String {
         Locale.Ja => String(" チャンク（"),
         Locale.Es => String(" chunks ("),
         Locale.Pt => String(" chunks ("),
+        Locale.Nb => String(" chunker ("),
     }
 }
 
@@ -3289,6 +3677,7 @@ pub fn prof_health_ticking_word(loc: Locale) -> String {
         Locale.Ja => String(" 処理中）、"),
         Locale.Es => String(" activos), "),
         Locale.Pt => String(" ativos), "),
+        Locale.Nb => String(" tickende), "),
     }
 }
 
@@ -3299,6 +3688,7 @@ pub fn prof_health_entities_word(loc: Locale) -> String {
         Locale.Ja => String(" エンティティ、"),
         Locale.Es => String(" entidades, "),
         Locale.Pt => String(" entidades, "),
+        Locale.Nb => String(" entiteter, "),
     }
 }
 
@@ -3310,6 +3700,7 @@ pub fn prof_health_be_word(loc: Locale, jobs: usize) -> String {
             Locale.Ja => "（{jobs} チャンク処理中）",
             Locale.Es => "  ({jobs} tareas de chunks)",
             Locale.Pt => "  ({jobs} tarefas de chunks)",
+            Locale.Nb => "  ({jobs} chunk-jobber)",
         }
     } else {
         String()
@@ -3320,6 +3711,7 @@ pub fn prof_health_be_word(loc: Locale, jobs: usize) -> String {
         Locale.Ja => " ブロックエンティティ{q}",
         Locale.Es => " entidades de bloque{q}",
         Locale.Pt => " block entities{q}",
+        Locale.Nb => " blokkentiteter{q}",
     }
 }
 
@@ -3330,6 +3722,7 @@ pub fn prof_health_spikes_label(loc: Locale) -> String {
         Locale.Ja => String("  スパイク："),
         Locale.Es => String("  Picos: "),
         Locale.Pt => String("  Picos: "),
+        Locale.Nb => String("  Lag spikes: "),
     }
 }
 
@@ -3340,6 +3733,7 @@ pub fn prof_health_spikes_total(loc: Locale, total: u64) -> String {
         Locale.Ja => "計 {total} 回",
         Locale.Es => "{total} en total",
         Locale.Pt => "{total} no total",
+        Locale.Nb => "{total} totalt",
     }
 }
 
@@ -3350,6 +3744,7 @@ pub fn prof_btn_view_spikes(loc: Locale) -> (String, String) {
         Locale.Ja => (String("[スパイクを表示]"), String("/profile spikes を実行")),
         Locale.Es => (String("[Ver picos]"), String("Ejecutar /profile spikes")),
         Locale.Pt => (String("[Ver picos]"), String("Executar /profile spikes")),
+        Locale.Nb => (String("[Vis lag spikes]"), String("Kjør /profile spikes")),
     }
 }
 
@@ -3360,6 +3755,7 @@ pub fn prof_btn_start_30s(loc: Locale) -> (String, String) {
         Locale.Ja => (String("[30秒計測]"), String("/profile start 30s を実行")),
         Locale.Es => (String("[Perfilar 30s]"), String("Ejecutar /profile start 30s")),
         Locale.Pt => (String("[Perfilar 30s]"), String("Executar /profile start 30s")),
+        Locale.Nb => (String("[Profiler i 30 s]"), String("Kjør /profile start 30s")),
     }
 }
 
@@ -3370,6 +3766,7 @@ pub fn prof_spikes_none(loc: Locale, thresh_ms: String) -> (String, String) {
         Locale.Ja => (String("ラグスパイク"), "  {thresh_ms} ms を超えるスパイクはありません。"),
         Locale.Es => (String("Picos de lag"), "  no se registró ninguno por encima de {thresh_ms} ms."),
         Locale.Pt => (String("Picos de lag"), "  nenhum registrado acima de {thresh_ms} ms."),
+        Locale.Nb => (String("Lag spikes"), "  ingen registrert over {thresh_ms} ms."),
     }
 }
 
@@ -3380,6 +3777,7 @@ pub fn prof_spikes_header(loc: Locale, shown: usize, thresh_ms: String) -> (Stri
         Locale.Ja => (String("最近のラグスパイク"), "（{shown} 件表示、しきい値 >= {thresh_ms} ms）"),
         Locale.Es => (String("Picos de lag recientes"), "  ({shown} mostrados, umbral >= {thresh_ms} ms)"),
         Locale.Pt => (String("Picos de lag recentes"), "  ({shown} exibidos, limite >= {thresh_ms} ms)"),
+        Locale.Nb => (String("Siste lag spikes"), "  ({shown} vist, terskel >= {thresh_ms} ms)"),
     }
 }
 
@@ -3390,6 +3788,7 @@ pub fn prof_ago(loc: Locale, ago: String) -> String {
         Locale.Ja => "（{ago}前） ",
         Locale.Es => " (hace {ago})  ",
         Locale.Pt => " (há {ago})  ",
+        Locale.Nb => " (for {ago} siden)  ",
     }
 }
 
@@ -3400,6 +3799,7 @@ pub fn prof_monitor_prefix(loc: Locale, tick: i32) -> (String, String) {
         Locale.Ja => (String("[監視] "), "tick #{tick}："),
         Locale.Es => (String("[monitor] "), "tick #{tick}: "),
         Locale.Pt => (String("[monitor] "), "tick #{tick}: "),
+        Locale.Nb => (String("[monitor] "), "tick #{tick}: "),
     }
 }
 
@@ -3413,6 +3813,7 @@ pub fn prof_monitor_skipped(loc: Locale, skipped: u64) -> String {
         Locale.Ja => "（+{skipped} 件省略）",
         Locale.Es => " (+{skipped} omitidos)",
         Locale.Pt => " (+{skipped} ignorados)",
+        Locale.Nb => " (+{skipped} hoppet over)",
     }
 }
 
@@ -3423,6 +3824,7 @@ pub fn prof_entities_titles(loc: Locale) -> (String, String, String, String, Str
         Locale.Ja => (String("上位エンティティ"), String("体（読込済みチャンク合計）"), String("上位ブロックエンティティ"), String("件（アクティブ）"), String("  なし")),
         Locale.Es => (String("Entidades principales"), String("en total en chunks cargados"), String("Entidades de bloque principales"), String("activas"), String("  ninguna")),
         Locale.Pt => (String("Principais entidades"), String("no total em chunks carregados"), String("Principais block entities"), String("ativas"), String("  nenhuma")),
+        Locale.Nb => (String("Største entiteter"), String("totalt i innlastede chunker"), String("Største blokkentiteter"), String("aktive tickere"), String("  ingen")),
     }
 }
 
@@ -3433,6 +3835,7 @@ pub fn prof_chunks_header(loc: Locale, count: usize) -> (String, String, String)
         Locale.Ja => (String("負荷の高いチャンク"), "（{count} 件のアクティブチャンク、座標クリックでテレポート）", String("  なし")),
         Locale.Es => (String("Chunks más densos"), "  ({count} chunks activos, haz clic en las coordenadas para teletransportarte)", String("  ninguno")),
         Locale.Pt => (String("Chunks mais densos"), "  ({count} chunks ativos, clique nas coordenadas para teleportar)", String("  nenhum")),
+        Locale.Nb => (String("Tetteste chunker"), "  ({count} aktive chunker, klikk på koordinatene for å teleportere)", String("  ingen")),
     }
 }
 
@@ -3443,6 +3846,7 @@ pub fn prof_chunks_tp_hover(loc: Locale, bx: i32, bz: i32, dim: String) -> Strin
         Locale.Ja => "{dim} の ({bx}, 100, {bz}) へのテレポートコマンドを入力",
         Locale.Es => "Sugerir teletransporte a ({bx}, 100, {bz}) en {dim}",
         Locale.Pt => "Sugerir teleporte para ({bx}, 100, {bz}) em {dim}",
+        Locale.Nb => "Foreslå teleportering til ({bx}, 100, {bz}) i {dim}",
     }
 }
 
@@ -3453,6 +3857,7 @@ pub fn prof_summary_header(loc: Locale) -> String {
         Locale.Ja => String("プロファイル完了"),
         Locale.Es => String("Perfil completado"),
         Locale.Pt => String("Perfil concluído"),
+        Locale.Nb => String("Profileringen er ferdig"),
     }
 }
 
@@ -3463,6 +3868,7 @@ pub fn prof_summary_labels(loc: Locale) -> (String, String, String) {
         Locale.Ja => (String("  フェーズ："), String("  上位エンティティ："), String("  保存先：")),
         Locale.Es => (String("  Fases: "), String("  Entidades principales: "), String("  Guardado: ")),
         Locale.Pt => (String("  Fases: "), String("  Principais entidades: "), String("  Salvo em: ")),
+        Locale.Nb => (String("  Faser: "), String("  Største entiteter: "), String("  Lagret: ")),
     }
 }
 
@@ -3474,6 +3880,7 @@ pub fn prof_summary_uploading(loc: Locale, url: String, share: bool) -> String {
             Locale.Ja => "  {url} へアップロード中（24時間共有リンク）...",
             Locale.Es => "  Subiendo a {url} (enlace compartible por 24 h)...",
             Locale.Pt => "  Enviando para {url} (link compartilhável por 24h)...",
+            Locale.Nb => "  Laster opp til {url} (lenke som kan deles i 24 t) …",
         }
     }
     return match loc {
@@ -3482,6 +3889,7 @@ pub fn prof_summary_uploading(loc: Locale, url: String, share: bool) -> String {
         Locale.Ja => "  {url} へアップロード中（非公開リンク・閉じると削除）...",
         Locale.Es => "  Subiendo a {url} (enlace privado, se borra al cerrar)...",
         Locale.Pt => "  Enviando para {url} (link privado, apaga ao fechar)...",
+        Locale.Nb => "  Laster opp til {url} (privat lenke, slettes når den lukkes) …",
     }
 }
 
@@ -3493,6 +3901,7 @@ pub fn prof_upload_ok(loc: Locale, shared: bool) -> (String, String, String) {
             Locale.Ja => (String("プロファイル表示："), String("ブラウザで Calcite プロファイラーを開く"), String("（共有可・24時間で失効）")),
             Locale.Es => (String("Visor de perfil: "), String("Abrir Calcite Profiler en el navegador"), String("  (compartible, caduca en 24 h)")),
             Locale.Pt => (String("Visualizador de perfil: "), String("Abrir o Calcite Profiler no navegador"), String("  (compartilhável, expira em 24h)")),
+            Locale.Nb => (String("Profilvisning: "), String("Åpne Calcite Profiler i nettleseren"), String("  (kan deles, utløper om 24 t)")),
         }
     }
     return match loc {
@@ -3501,6 +3910,7 @@ pub fn prof_upload_ok(loc: Locale, shared: bool) -> (String, String, String) {
         Locale.Ja => (String("プロファイル表示："), String("ブラウザで Calcite プロファイラーを開く"), String("（非公開・タブを閉じると削除。共有はブラウザで切替可）")),
         Locale.Es => (String("Visor de perfil: "), String("Abrir Calcite Profiler en el navegador"), String("  (privado, se borra al cerrar la pestaña; pulsa Compartir para 24 h)")),
         Locale.Pt => (String("Visualizador de perfil: "), String("Abrir o Calcite Profiler no navegador"), String("  (privado, apaga ao fechar a aba; clique em Compartilhar para 24h)")),
+        Locale.Nb => (String("Profilvisning: "), String("Åpne Calcite Profiler i nettleseren"), String("  (privat, slettes når fanen lukkes – klikk Share i nettleseren for å få en lenke for 24 t)")),
     }
 }
 
@@ -3511,6 +3921,7 @@ pub fn prof_upload_failed(loc: Locale, why: String, fallback_path: String, base_
         Locale.Ja => ("アップロードに失敗しました（{why}）。", "{base_url}/profile で {fallback_path} を開けます"),
         Locale.Es => ("Error al subir el perfil ({why}). ", "Abre {fallback_path} en {base_url}/profile"),
         Locale.Pt => ("Falha ao enviar o perfil ({why}). ", "Abra {fallback_path} em {base_url}/profile"),
+        Locale.Nb => ("Klarte ikke å laste opp profileringen ({why}). ", "Åpne {fallback_path} på {base_url}/profile"),
     }
 }
 
@@ -3521,6 +3932,7 @@ pub fn cmd_profile_already_running(loc: Locale) -> String {
         Locale.Ja => String("プロファイル計測はすでに実行中です。/profile stop または /profile cancel を使ってください。"),
         Locale.Es => String("Ya hay un perfilado en curso. Usa /profile stop o /profile cancel."),
         Locale.Pt => String("Já existe um perfilamento rodando. Use /profile stop ou /profile cancel."),
+        Locale.Nb => String("En profilering kjører allerede. Bruk /profile stop eller /profile cancel."),
     }
 }
 
@@ -3532,6 +3944,7 @@ pub fn cmd_profile_started(loc: Locale, secs: u64, local_only: bool, share: bool
             Locale.Ja => "（{secs} 秒間）",
             Locale.Es => " durante {secs} s",
             Locale.Pt => " por {secs}s",
+            Locale.Nb => " i {secs} s",
         }
     } else {
         String()
@@ -3543,6 +3956,7 @@ pub fn cmd_profile_started(loc: Locale, secs: u64, local_only: bool, share: bool
             Locale.Ja => " [ローカルのみ]",
             Locale.Es => " [solo local]",
             Locale.Pt => " [apenas local]",
+            Locale.Nb => " [bare lokalt]",
         }
     } else if share {
         match loc {
@@ -3551,6 +3965,7 @@ pub fn cmd_profile_started(loc: Locale, secs: u64, local_only: bool, share: bool
             Locale.Ja => " [24時間共有リンク]",
             Locale.Es => " [enlace compartible 24 h]",
             Locale.Pt => " [link compartilhável 24h]",
+            Locale.Nb => " [lenke som kan deles i 24 t]",
         }
     } else {
         match loc {
@@ -3559,6 +3974,7 @@ pub fn cmd_profile_started(loc: Locale, secs: u64, local_only: bool, share: bool
             Locale.Ja => " [非公開リンク]",
             Locale.Es => " [enlace privado]",
             Locale.Pt => " [link privado]",
+            Locale.Nb => " [privat lenke]",
         }
     }
     return match loc {
@@ -3567,6 +3983,7 @@ pub fn cmd_profile_started(loc: Locale, secs: u64, local_only: bool, share: bool
         Locale.Ja => "プロファイラーを開始しました{dur}{mode}。終了するには /profile stop を実行してください。",
         Locale.Es => "Perfilador iniciado{dur}{mode}. Ejecuta /profile stop cuando quieras terminar.",
         Locale.Pt => "Profiler iniciado{dur}{mode}. Rode /profile stop quando quiser encerrar.",
+        Locale.Nb => "Profileren er startet{dur}{mode}. Kjør /profile stop når du er klar.",
     }
 }
 
@@ -3577,6 +3994,7 @@ pub fn cmd_profile_not_running_stop(loc: Locale) -> String {
         Locale.Ja => String("実行中のプロファイルはありません。/profile start [時間] で開始してください。"),
         Locale.Es => String("No hay ningún perfilado en curso. Inicia uno con /profile start [duración]."),
         Locale.Pt => String("Nenhum perfilamento está rodando. Inicie um com /profile start [duração]."),
+        Locale.Nb => String("Ingen profilering kjører nå. Start en med /profile start [varighet]."),
     }
 }
 
@@ -3587,6 +4005,7 @@ pub fn cmd_profile_not_running(loc: Locale) -> String {
         Locale.Ja => String("現在実行中のプロファイルはありません。"),
         Locale.Es => String("No hay ningún perfilado en curso."),
         Locale.Pt => String("Nenhum perfilamento está rodando no momento."),
+        Locale.Nb => String("Ingen profilering kjører nå."),
     }
 }
 
@@ -3598,6 +4017,11 @@ pub fn cmd_profile_status_running(loc: Locale, elapsed_s: String, limit_s: Strin
         Locale.Ja => "プロファイル実行中：{elapsed_s}s{lim}、{ticks} ticks",
         Locale.Es => "Perfilador en marcha: {elapsed_s}s{lim}, {ticks} ticks",
         Locale.Pt => "Profiler rodando: {elapsed_s}s{lim}, {ticks} ticks",
+        Locale.Nb => {
+            let e = elapsed_s.replace(".", ",")
+            let l = lim.replace("s", " s")
+            "Profileren kjører: {e} s{l}, {ticks} tick"
+        },
     }
 }
 
@@ -3609,6 +4033,7 @@ pub fn cmd_profile_status_idle(loc: Locale, last_path: String?) -> String {
             Locale.Ja => "実行中のプロファイルはありません。前回の保存先：{p}",
             Locale.Es => "No hay ningún perfilado en curso. Último guardado: {p}",
             Locale.Pt => "Nenhum perfilamento rodando. Último salvo: {p}",
+            Locale.Nb => "Ingen profilering kjører. Sist lagret: {p}",
         }
     }
     return match loc {
@@ -3617,6 +4042,7 @@ pub fn cmd_profile_status_idle(loc: Locale, last_path: String?) -> String {
         Locale.Ja => String("実行中のプロファイルはありません。/profile start [30s] で開始できます。"),
         Locale.Es => String("No hay ningún perfilado en curso. Inicia uno con /profile start [30s]."),
         Locale.Pt => String("Nenhum perfilamento rodando. Inicie um com /profile start [30s]."),
+        Locale.Nb => String("Ingen profilering kjører. Start en med /profile start [30s]."),
     }
 }
 
@@ -3627,6 +4053,7 @@ pub fn cmd_profile_cancelled(loc: Locale) -> String {
         Locale.Ja => String("プロファイルをキャンセルしました。"),
         Locale.Es => String("Perfilado cancelado."),
         Locale.Pt => String("Perfilamento cancelado."),
+        Locale.Nb => String("Profileringen er avbrutt."),
     }
 }
 
@@ -3637,6 +4064,7 @@ pub fn cmd_profile_monitor_stopped(loc: Locale) -> String {
         Locale.Ja => String("ティック監視を停止しました。"),
         Locale.Es => String("Monitor de ticks detenido."),
         Locale.Pt => String("Monitor de ticks parado."),
+        Locale.Nb => String("Tick-monitoren er stoppet."),
     }
 }
 
@@ -3647,6 +4075,7 @@ pub fn cmd_profile_monitor_usage(loc: Locale) -> String {
         Locale.Ja => String("使い方：/profile monitor [しきい値ms|stop]"),
         Locale.Es => String("Uso: /profile monitor [umbral_ms|stop]"),
         Locale.Pt => String("Uso: /profile monitor [limite_ms|stop]"),
+        Locale.Nb => String("Bruk: /profile monitor [threshold_ms|stop]"),
     }
 }
 
@@ -3657,6 +4086,7 @@ pub fn cmd_profile_monitor_enabled(loc: Locale, thresh_ms: u64) -> String {
         Locale.Ja => "ティック監視を有効にしました（{thresh_ms} ms 以上のティックを報告します。停止するには /profile monitor stop）。",
         Locale.Es => "Monitor de ticks activado (avisará en ticks >= {thresh_ms} ms; ejecuta /profile monitor stop para desactivarlo).",
         Locale.Pt => "Monitor de ticks ativado (avisando em ticks >= {thresh_ms} ms; rode /profile monitor stop para desativar).",
+        Locale.Nb => "Tick-monitoren er på og melder fra om tick på {thresh_ms} ms eller mer. Kjør /profile monitor stop for å slå den av.",
     }
 }
 
@@ -3672,6 +4102,7 @@ pub fn console_function_load_error(loc: Locale, id: String, why: String) -> Stri
         Locale.Ja => "ファンクション {id} を読み込めませんでした：{why}",
         Locale.Es => "No se puede cargar la función {id}: {why}",
         Locale.Pt => "Não foi possível carregar a função {id}: {why}",
+        Locale.Nb => "Funksjonen {id} kan ikke lastes inn: {why}",
     }
 }
 
@@ -3682,6 +4113,7 @@ pub fn console_services_env(loc: Locale, env_name: String, url: String) -> Strin
         Locale.Ja => "Mojang の {env_name} サービスを使用します（{url}）",
         Locale.Es => "Usando los servicios {env_name} de Mojang desde {url}",
         Locale.Pt => "Usando os serviços {env_name} da Mojang em {url}",
+        Locale.Nb => "Bruker Mojangs {env_name}-tjenester, fra {url}",
     }
 }
 
@@ -3692,6 +4124,7 @@ pub fn log_rescue_none(loc: Locale, report: String) -> String {
         Locale.Ja => "クラッシュ（{report}）後に復旧できるレスキュージャーナルがありません。ワールドは前回の保存状態のままです",
         Locale.Es => "No hay diario de rescate del que recuperar tras el fallo en {report}: el mundo queda como se guardó por última vez",
         Locale.Pt => "Não há diário de resgate para recuperar após o crash em {report}: o mundo fica como foi salvo pela última vez",
+        Locale.Nb => "Det finnes ingen rescue-journal å gjenopprette fra etter krasjet i {report}: verdenen er slik den sist ble lagret",
     }
 }
 
@@ -3702,6 +4135,7 @@ pub fn log_rescue_empty(loc: Locale, report: String) -> String {
         Locale.Ja => "クラッシュ（{report}）後のレスキュージャーナルに復旧対象はありませんでした。ワールドは前回の保存状態のままです",
         Locale.Es => "El diario de rescate no tenía nada que recuperar tras el fallo en {report}: el mundo queda como se guardó por última vez",
         Locale.Pt => "O diário de resgate não tinha nada para recuperar após o crash em {report}: o mundo fica como foi salvo pela última vez",
+        Locale.Nb => "Rescue-journalen hadde ingenting å gjenopprette etter krasjet i {report}: verdenen er slik den sist ble lagret",
     }
 }
 
@@ -3712,6 +4146,7 @@ pub fn log_rescue_refused(loc: Locale, aside: String, problem: String) -> String
         Locale.Ja => "レスキュージャーナルは適用されず {aside} へ移動しました：{problem}。前回の保存状態から起動します",
         Locale.Es => "No se aplicó el diario de rescate y se movió a {aside}: {problem}. El servidor inicia desde el último guardado",
         Locale.Pt => "O diário de resgate não foi aplicado e foi movido para {aside}: {problem}. O servidor inicia a partir do último salvamento",
+        Locale.Nb => "Rescue-journalen ble ikke brukt, og den er flyttet til {aside}: {problem}. Serveren starter fra verdenen slik den sist ble lagret",
     }
 }
 
@@ -3722,6 +4157,7 @@ pub fn log_rescue_apply_failed(loc: Locale, aside: String, why: String) -> Strin
         Locale.Ja => "レスキュージャーナルの適用に失敗したためワールドファイルを元に戻し、ジャーナルを {aside} へ移動しました：{why}。前回の保存状態から起動します",
         Locale.Es => "No se pudo aplicar el diario de rescate; se restauraron los archivos del mundo y se movió a {aside}: {why}. El servidor inicia desde el último guardado",
         Locale.Pt => "Não foi possível aplicar o diário de resgate; os arquivos do mundo foram restaurados e ele foi movido para {aside}: {why}. O servidor inicia a partir do último salvamento",
+        Locale.Nb => "Rescue-journalen kunne ikke brukes, så filene til verdenen ble satt tilbake slik de var, og journalen ble flyttet til {aside}: {why}. Serveren starter fra verdenen slik den sist ble lagret",
     }
 }
 
@@ -3732,6 +4168,7 @@ pub fn log_rescue_matched(loc: Locale, report: String) -> String {
         Locale.Ja => "クラッシュ（{report}）後のレスキュージャーナルはワールドと一致していました。データ損失はありません",
         Locale.Es => "El diario de rescate coincidía con el mundo tras el fallo en {report}: no se perdió nada",
         Locale.Pt => "O diário de resgate batia com o mundo após o crash em {report}: nada foi perdido",
+        Locale.Nb => "Rescue-journalen stemte med verdenen etter krasjet i {report}: ingenting gikk tapt",
     }
 }
 
@@ -3744,6 +4181,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "プレイヤー {players} 人",
             Locale.Es => if players == 1 { String("1 jugador") } else { "{players} jugadores" },
             Locale.Pt => if players == 1 { String("1 jogador") } else { "{players} jogadores" },
+            Locale.Nb => if players == 1 { String("1 spiller") } else { "{players} spillere" },
         })
     }
     if levels > 0 {
@@ -3756,6 +4194,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "保存データファイル {saved} 件",
             Locale.Es => if saved == 1 { String("1 archivo de datos") } else { "{saved} archivos de datos" },
             Locale.Pt => if saved == 1 { String("1 arquivo de dados") } else { "{saved} arquivos de dados" },
+            Locale.Nb => if saved == 1 { String("1 fil med lagrede data") } else { "{saved} filer med lagrede data" },
         })
     }
     if progress > 0 {
@@ -3765,6 +4204,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "進捗・統計ファイル {progress} 件",
             Locale.Es => if progress == 1 { String("1 archivo de avances o estadísticas") } else { "{progress} archivos de avances y estadísticas" },
             Locale.Pt => if progress == 1 { String("1 arquivo de avanços ou estatísticas") } else { "{progress} arquivos de avanços e estatísticas" },
+            Locale.Nb => if progress == 1 { String("1 fil med advancements eller statistikk") } else { "{progress} filer med advancements og statistikk" },
         })
     }
     if chunks > 0 {
@@ -3774,6 +4214,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "{chunks} チャンク",
             Locale.Es => if chunks == 1 { String("1 chunk") } else { "{chunks} chunks" },
             Locale.Pt => if chunks == 1 { String("1 chunk") } else { "{chunks} chunks" },
+            Locale.Nb => if chunks == 1 { String("1 chunk") } else { "{chunks} chunker" },
         })
     }
     if entities > 0 {
@@ -3783,6 +4224,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "エンティティチャンク {entities} 件",
             Locale.Es => if entities == 1 { String("1 chunk de entidades") } else { "{entities} chunks de entidades" },
             Locale.Pt => if entities == 1 { String("1 chunk de entidades") } else { "{entities} chunks de entidades" },
+            Locale.Nb => if entities == 1 { String("1 entitetschunk") } else { "{entities} entitetschunker" },
         })
     }
     if plugins > 0 {
@@ -3792,6 +4234,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "プラグインデータファイル {plugins} 件",
             Locale.Es => if plugins == 1 { String("1 archivo de datos de plugin") } else { "{plugins} archivos de datos de plugins" },
             Locale.Pt => if plugins == 1 { String("1 arquivo de dados de plugin") } else { "{plugins} arquivos de dados de plugins" },
+            Locale.Nb => if plugins == 1 { String("1 datafil for plugins") } else { "{plugins} datafiler for plugins" },
         })
     }
     let items = list_join(what, loc)
@@ -3802,6 +4245,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => String("（クラッシュ時に途切れた最後のバッチは除外）"),
             Locale.Es => String(", omitiendo el último lote interrumpido por el fallo"),
             Locale.Pt => String(", descartando o último lote interrompido pelo crash"),
+            Locale.Nb => String(", uten en siste del som krasjet kuttet av"),
         }
     } else {
         String()
@@ -3813,6 +4257,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
             Locale.Ja => "レスキュージャーナルでクラッシュ（{report}）から復旧しました：{items}（tick {tick} 時点{cut_note}）。置換前のファイルは {kept}/replaced に保存されています",
             Locale.Es => "Recuperado tras el fallo en {report} con el diario de rescate: {items}, hasta el tick {tick}{cut_note}. Los archivos anteriores están en {kept}/replaced",
             Locale.Pt => "Recuperado após o crash em {report} com o diário de resgate: {items}, até o tick {tick}{cut_note}. Os arquivos substituídos estão em {kept}/replaced",
+            Locale.Nb => "Gjenopprettet etter krasjet i {report} med rescue-journalen: {items}, slik de var ved tick {tick}{cut_note}. Det de erstattet, ligger i {kept}/replaced",
         }
     }
     return match loc {
@@ -3821,6 +4266,7 @@ pub fn log_rescue_recovered(loc: Locale, after_crash: String?, players: usize, l
         Locale.Ja => "レスキュージャーナルで異常終了から復旧しました：{items}（tick {tick} 時点{cut_note}）。置換前のファイルは {kept}/replaced に保存されています",
         Locale.Es => "Recuperado tras un cierre inesperado con el diario de rescate: {items}, hasta el tick {tick}{cut_note}. Los archivos anteriores están en {kept}/replaced",
         Locale.Pt => "Recuperado de um encerramento inesperado com o diário de resgate: {items}, até o tick {tick}{cut_note}. Os arquivos substituídos estão em {kept}/replaced",
+        Locale.Nb => "Gjenopprettet med rescue-journalen etter at serveren ikke stoppet ordentlig: {items}, slik de var ved tick {tick}{cut_note}. Det de erstattet, ligger i {kept}/replaced",
     }
 }
 
@@ -3831,6 +4277,7 @@ pub fn log_rescue_mkdir_failed(loc: Locale, folder: String, why: String) -> Stri
         Locale.Ja => "レスキュージャーナルのフォルダ {folder} を作成できませんでした：{why}",
         Locale.Es => "No se pudo crear la carpeta del diario de rescate {folder}: {why}",
         Locale.Pt => "Não foi possível criar a pasta do diário de resgate {folder}: {why}",
+        Locale.Nb => "Kunne ikke lage mappen {folder} til rescue-journalen: {why}",
     }
 }
 
@@ -3841,6 +4288,7 @@ pub fn log_rescue_start_failed(loc: Locale, name: String) -> String {
         Locale.Ja => "レスキュージャーナル {name} を開始できませんでした",
         Locale.Es => "No se pudo iniciar el diario de rescate {name}",
         Locale.Pt => "Não foi possível iniciar o diário de resgate {name}",
+        Locale.Nb => "Kunne ikke starte rescue-journalen {name}",
     }
 }
 
@@ -3851,6 +4299,7 @@ pub fn log_rescue_open_failed(loc: Locale, name: String, why: String) -> String 
         Locale.Ja => "レスキュージャーナル {name} を開けませんでした：{why}",
         Locale.Es => "No se pudo abrir el diario de rescate {name}: {why}",
         Locale.Pt => "Não foi possível abrir o diário de resgate {name}: {why}",
+        Locale.Nb => "Kunne ikke åpne rescue-journalen {name}: {why}",
     }
 }
 
@@ -3862,6 +4311,7 @@ pub fn log_plugin_data_failed(loc: Locale, file: String, why: String) -> String 
         Locale.Ja => "プラグインデータファイル {file} を保存できませんでした: {why}",
         Locale.Es => "No se pudo guardar el archivo de datos de plugin {file}: {why}",
         Locale.Pt => "Não foi possível salvar o arquivo de dados de plugin {file}: {why}",
+        Locale.Nb => "Kunne ikke lagre plugin-datafilen {file}: {why}",
     }
 }
 
@@ -3872,6 +4322,7 @@ pub fn log_rescue_write_failed(loc: Locale, folder: String) -> String {
         Locale.Ja => "{folder} のレスキュージャーナルへ書き込めなかったため削除して再開します",
         Locale.Es => "No se pudo escribir el diario de rescate en {folder}; se eliminó y vuelve a iniciarse",
         Locale.Pt => "Não foi possível gravar o diário de resgate em {folder}; ele foi removido e recomeçará do zero",
+        Locale.Nb => "Kunne ikke skrive rescue-journalen i {folder}, så den ble fjernet og begynner på nytt",
     }
 }
 
@@ -3882,6 +4333,7 @@ pub fn log_restart_old_signal(loc: Locale, sig: String) -> String {
         Locale.Ja => "旧プロセスが {sig} シグナルを受けたため、新プロセスが引き継ぎます",
         Locale.Es => "El proceso anterior recibió la señal {sig}; este proceso la asume",
         Locale.Pt => "O processo anterior recebeu o sinal {sig}; este processo assume o tratamento",
+        Locale.Nb => "Den gamle serveren fikk et {sig}-signal, så denne tar det over",
     }
 }
 
@@ -3892,6 +4344,7 @@ pub fn log_restart_config_fallback(loc: Locale, why: String) -> String {
         Locale.Ja => "再起動時に calcite.properties を読み込めないため既定値を使用します：{why}",
         Locale.Es => "No se puede leer calcite.properties para el reinicio; se usan los valores predeterminados: {why}",
         Locale.Pt => "Não foi possível ler calcite.properties para o reinício; usando os padrões: {why}",
+        Locale.Nb => "Kan ikke lese calcite.properties for omstarten, så standardverdiene brukes: {why}",
     }
 }
 
@@ -3902,6 +4355,7 @@ pub fn log_restart_passing_signal(loc: Locale, sig: String) -> String {
         Locale.Ja => "新プロセスへ {sig} を転送しています",
         Locale.Es => "Reenviando {sig} al nuevo proceso",
         Locale.Pt => "Repassando {sig} para o novo processo",
+        Locale.Nb => "Sender {sig} videre til den nye prosessen",
     }
 }
 
@@ -3912,6 +4366,7 @@ pub fn log_restart_other_owns_world(loc: Locale, why: String) -> String {
         Locale.Ja => "新プロセスが終了しましたが（{why}）、別プロセスがワールドを保持しているため引き戻さずに終了します",
         Locale.Es => "El nuevo proceso terminó ({why}), pero otro proceso ya tiene el mundo; este proceso cede el control y sale",
         Locale.Pt => "O novo processo encerrou ({why}), mas outro processo já está com o mundo; este processo não retoma e encerra",
+        Locale.Nb => "Den nye prosessen ble avsluttet ({why}), men en annen prosess har verdenen nå, så denne tar ingenting tilbake og slipper taket",
     }
 }
 
@@ -3922,6 +4377,7 @@ pub fn log_restart_relock_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "再起動失敗後にワールドのロックを取り戻せませんでした：{why}",
         Locale.Es => "No se pudo recuperar el bloqueo del mundo tras fallar el reinicio: {why}",
         Locale.Pt => "Não foi possível retomar o bloqueio do mundo após a falha no reinício: {why}",
+        Locale.Nb => "Klarte ikke å ta tilbake låsen på verdenen etter at omstarten gikk galt: {why}",
     }
 }
 
@@ -3932,6 +4388,7 @@ pub fn log_restart_adopt_listener_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "待ち受けソケットを引き継げませんでした：{why}。改めて待ち受けます",
         Locale.Es => "No se pudo heredar el socket de escucha: {why}. Se volverá a escuchar",
         Locale.Pt => "Não foi possível herdar o socket de escuta: {why}. Abrindo a porta novamente",
+        Locale.Nb => "Kunne ikke overta socketen det lyttes på: {why}. Serveren begynner å lytte på nytt",
     }
 }
 
@@ -3943,6 +4400,7 @@ pub fn log_restart_changed_contract(loc: Locale, detail: String, reconfigure: bo
             Locale.Ja => "プレイヤー参加後に変更がありました：{detail}。現在の接続のまま再構成して再入室します",
             Locale.Es => "Cambió desde que entraron los clientes: {detail}; cada cliente se reconfigurará en su misma conexión y volverá a entrar",
             Locale.Pt => "Mudou desde que os clientes entraram: {detail}; cada cliente será reconfigurado na mesma conexão e voltará ao mundo",
+            Locale.Nb => "Endret siden klientene koblet til: {detail}. Klienten til hver spiller blir konfigurert på nytt på forbindelsen sin, og så kobler de til igjen",
         }
     }
     return match loc {
@@ -3951,6 +4409,7 @@ pub fn log_restart_changed_contract(loc: Locale, detail: String, reconfigure: bo
         Locale.Ja => "プレイヤー参加後に変更がありました：{detail}。ゲーム内で適用するか既存接続に維持します",
         Locale.Es => "Cambió desde que entraron los clientes: {detail}; se aplicará en el juego o se mantendrá para las conexiones actuales",
         Locale.Pt => "Mudou desde que os clientes entraram: {detail}; será aplicado no jogo ou mantido para as conexões atuais",
+        Locale.Nb => "Endret siden klientene koblet til: {detail}. Hver endring tas i bruk i spillet, eller beholdes for forbindelsene som allerede er her",
     }
 }
 
@@ -3961,6 +4420,7 @@ pub fn log_supervisor_signals_warn(loc: Locale, why: String) -> String {
         Locale.Ja => "サーバーへシグナルを転送できません：{why}",
         Locale.Es => "No se pueden reenviar señales al servidor: {why}",
         Locale.Pt => "Não é possível repassar sinais ao servidor: {why}",
+        Locale.Nb => "Signaler kan ikke sendes videre til serveren: {why}",
     }
 }
 
@@ -3971,6 +4431,7 @@ pub fn log_supervisor_pid_failed(loc: Locale, path: String, why: String) -> Stri
         Locale.Ja => "サーバーを起動できませんでした：{path} にプロセス ID を書き込めません：{why}",
         Locale.Es => "No se pudo iniciar el servidor: no se puede escribir el PID en {path}: {why}",
         Locale.Pt => "Falha ao iniciar o servidor: não foi possível gravar o PID em {path}: {why}",
+        Locale.Nb => "Klarte ikke å starte Minecraft-serveren: kan ikke skrive prosess-ID-en til {path}: {why}",
     }
 }
 
@@ -3981,6 +4442,7 @@ pub fn log_supervisor_channel_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "サーバーを起動できません：制御チャネルを作成できませんでした：{why}",
         Locale.Es => "No se puede iniciar el servidor: no se pudo crear el canal de control: {why}",
         Locale.Pt => "Não foi possível iniciar o servidor: falha ao criar o canal de controle: {why}",
+        Locale.Nb => "Kan ikke starte serveren: kanalen dens kunne ikke lages: {why}",
     }
 }
 
@@ -3991,6 +4453,7 @@ pub fn log_supervisor_stderr_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "サーバーを起動できません：標準エラー出力チャネルを作成できませんでした：{why}",
         Locale.Es => "No se puede iniciar el servidor: no se pudo crear la salida de error estándar: {why}",
         Locale.Pt => "Não foi possível iniciar o servidor: falha ao criar o canal de erro padrão: {why}",
+        Locale.Nb => "Kan ikke starte serveren: stderr kunne ikke lages: {why}",
     }
 }
 
@@ -4001,6 +4464,7 @@ pub fn log_supervisor_spawn_failed(loc: Locale, program: String, why: String) ->
         Locale.Ja => "サーバーを起動できません：{program} を起動できませんでした：{why}",
         Locale.Es => "No se puede iniciar el servidor: no se pudo ejecutar {program}: {why}",
         Locale.Pt => "Não foi possível iniciar o servidor: falha ao executar {program}: {why}",
+        Locale.Nb => "Kan ikke starte serveren: {program} kunne ikke startes: {why}",
     }
 }
 
@@ -4011,6 +4475,7 @@ pub fn log_supervisor_own_report(loc: Locale, path: String) -> String {
         Locale.Ja => "サーバー自身がクラッシュレポートを書き出しました：{path}",
         Locale.Es => "El servidor escribió su propio informe de fallo: {path}",
         Locale.Pt => "O servidor gravou seu próprio crash report: {path}",
+        Locale.Nb => "Serveren skrev sin egen krasjrapport: {path}",
     }
 }
 
@@ -4021,6 +4486,7 @@ pub fn log_supervisor_gate_relisten_failed(loc: Locale, port: u16) -> String {
         Locale.Ja => "ゲートがポート {port} で再待ち受けできないため、プレイヤーは接続できません",
         Locale.Es => "La pasarela no puede volver a escuchar en el puerto {port}, así que los jugadores no podrán entrar por ella",
         Locale.Pt => "O gateway não conseguiu voltar a escutar na porta {port}, então os jogadores não conseguem entrar por ele",
+        Locale.Nb => "Inngangen kan ikke lytte på port {port} igjen, så spillerne kan ikke koble til serveren gjennom den",
     }
 }
 
@@ -4031,6 +4497,7 @@ pub fn log_supervisor_park_listen_failed(loc: Locale, port: u16, why: String) ->
         Locale.Ja => "停止理由を案内するためにポート {port} を開けませんでした：{why}",
         Locale.Es => "No se puede escuchar en el puerto {port} para explicar por qué se detuvo el servidor: {why}",
         Locale.Pt => "Não foi possível escutar na porta {port} para informar por que o servidor parou: {why}",
+        Locale.Nb => "Kan ikke lytte på port {port} for å si hvorfor serveren er stoppet: {why}",
     }
 }
 
@@ -4043,6 +4510,7 @@ pub fn plugin_pack_source(loc: Locale) -> String {
         Locale.Ja => String("プラグイン"),
         Locale.Es => String("Plugin"),
         Locale.Pt => String("Plugin"),
+        Locale.Nb => String("Plugin"),
     }
 }
 
@@ -4053,6 +4521,10 @@ pub fn plugin_loaded(loc: Locale, id: String, version: String, runtime: String, 
         Locale.Ja => "プラグイン {id} {version}（{runtime}）を {ms} で読み込みました",
         Locale.Es => "Plugin {id} {version} ({runtime}) cargado en {ms}",
         Locale.Pt => "Plugin {id} {version} ({runtime}) carregado em {ms}",
+        Locale.Nb => {
+            let m = ms.replace(".", ",")
+            "Lastet inn pluginen {id} {version} ({runtime}) på {m}"
+        },
     }
 }
 
@@ -4063,6 +4535,10 @@ pub fn plugin_slow(loc: Locale, id: String, ms: String, limit: u64) -> String {
         Locale.Ja => "プラグイン {id} の読み込みに {ms} かかりました（{limit} ms 超）",
         Locale.Es => "El plugin {id} tardó {ms} en cargar, más de {limit} ms",
         Locale.Pt => "O plugin {id} levou {ms} para carregar, mais de {limit} ms",
+        Locale.Nb => {
+            let m = ms.replace(".", ",")
+            "Pluginen {id} brukte {m} på å lastes inn, mer enn {limit} ms"
+        },
     }
 }
 
@@ -4073,6 +4549,10 @@ pub fn plugins_summary(loc: Locale, loaded: usize, refused: usize, ms: String) -
         Locale.Ja => "プラグインを {loaded} 個読み込み、{refused} 個は読み込めませんでした（{ms}）",
         Locale.Es => "{loaded} plugins cargados y {refused} sin cargar, en {ms}",
         Locale.Pt => "{loaded} plugins carregados e {refused} não carregados, em {ms}",
+        Locale.Nb => {
+            let m = ms.replace(".", ",")
+            if loaded == 1 { "1 plugin lastet inn, {refused} ikke, på {m}" } else { "{loaded} plugins lastet inn, {refused} ikke, på {m}" }
+        },
     }
 }
 
@@ -4083,6 +4563,7 @@ pub fn plugin_compiled(loc: Locale, id: String, cached: bool, ms: u64) -> String
         Locale.Ja => if cached { "ソースプラグイン {id} はビルド済みです（{ms} ms）" } else { "ソースプラグイン {id} を {ms} ms でビルドしました" },
         Locale.Es => if cached { "El plugin de código fuente {id} ya está compilado ({ms} ms)" } else { "Plugin de código fuente {id} compilado en {ms} ms" },
         Locale.Pt => if cached { "O plugin de código-fonte {id} já está compilado ({ms} ms)" } else { "Plugin de código-fonte {id} compilado em {ms} ms" },
+        Locale.Nb => if cached { "Kildepluginen {id} er allerede bygd ({ms} ms)" } else { "Bygde kildepluginen {id} på {ms} ms" },
     }
 }
 
@@ -4093,6 +4574,7 @@ pub fn plugin_refused(loc: Locale, subject: String, why: String) -> String {
         Locale.Ja => "プラグイン {subject} を読み込めませんでした：{why}",
         Locale.Es => "El plugin {subject} no se cargó: {why}",
         Locale.Pt => "O plugin {subject} não foi carregado: {why}",
+        Locale.Nb => "Pluginen {subject} ble ikke lastet inn: {why}",
     }
 }
 
@@ -4103,6 +4585,7 @@ pub fn plugin_why_unreadable(loc: Locale, detail: String) -> String {
         Locale.Ja => "読み取れません：{detail}",
         Locale.Es => "no se puede leer: {detail}",
         Locale.Pt => "não foi possível ler: {detail}",
+        Locale.Nb => "den kan ikke leses: {detail}",
     }
 }
 
@@ -4113,6 +4596,7 @@ pub fn plugin_why_duplicate(loc: Locale, other: String) -> String {
         Locale.Ja => "{other} と ID が重複しています",
         Locale.Es => "{other} tiene el mismo ID",
         Locale.Pt => "{other} tem o mesmo ID",
+        Locale.Nb => "{other} har samme ID",
     }
 }
 
@@ -4123,6 +4607,7 @@ pub fn plugin_why_duplicate_library(loc: Locale, other: String) -> String {
         Locale.Ja => "{other} が同じネイティブライブラリをすでに使用しています",
         Locale.Es => "{other} ya usa la misma biblioteca nativa",
         Locale.Pt => "{other} já usa a mesma biblioteca nativa",
+        Locale.Nb => "{other} bruker allerede det samme native biblioteket",
     }
 }
 
@@ -4133,6 +4618,7 @@ pub fn plugin_why_api(loc: Locale, major: u32, minor: u32, have_major: u32, have
         Locale.Ja => "calcite_v1 {major}.{minor} 向けにビルドされていますが、このサーバーは {have_major}.{have_minor} です",
         Locale.Es => "se compiló para calcite_v1 {major}.{minor} y este servidor tiene {have_major}.{have_minor}",
         Locale.Pt => "foi compilado para calcite_v1 {major}.{minor} e este servidor tem {have_major}.{have_minor}",
+        Locale.Nb => "den ble bygd for calcite_v1 {major}.{minor}, og denne serveren har {have_major}.{have_minor}",
     }
 }
 
@@ -4143,6 +4629,7 @@ pub fn plugin_why_protocol(loc: Locale, pins: String, server: i32) -> String {
         Locale.Ja => "対応するプロトコル {pins} にこのサーバーのプロトコル {server} が含まれていません",
         Locale.Es => "los protocolos compatibles {pins} no incluyen el protocolo {server} de este servidor",
         Locale.Pt => "os protocolos compatíveis {pins} não incluem o protocolo {server} deste servidor",
+        Locale.Nb => "protokollene den støtter, {pins}, inkluderer ikke protokollen {server} til denne serveren",
     }
 }
 
@@ -4153,6 +4640,7 @@ pub fn plugin_why_missing(loc: Locale, dep: String, req: String) -> String {
         Locale.Ja => "{dep} {req} が必要ですが、インストールされていません",
         Locale.Es => "necesita {dep} {req}, que no está instalado",
         Locale.Pt => "precisa de {dep} {req}, que não está instalado",
+        Locale.Nb => "den trenger {dep} {req}, som ikke er installert",
     }
 }
 
@@ -4163,6 +4651,7 @@ pub fn plugin_why_version(loc: Locale, dep: String, req: String, found: String) 
         Locale.Ja => "{dep} {req} が必要ですが、インストールされているのは {found} です",
         Locale.Es => "necesita {dep} {req} y está instalada la {found}",
         Locale.Pt => "precisa de {dep} {req} e a versão instalada é {found}",
+        Locale.Nb => "den trenger {dep} {req}, og {found} er installert",
     }
 }
 
@@ -4173,6 +4662,7 @@ pub fn plugin_why_cycle(loc: Locale, ids: String) -> String {
         Locale.Ja => "依存関係が循環しています：{ids}",
         Locale.Es => "sus dependencias forman un ciclo: {ids}",
         Locale.Pt => "suas dependências formam um ciclo: {ids}",
+        Locale.Nb => "avhengighetene dens går i ring: {ids}",
     }
 }
 
@@ -4183,6 +4673,7 @@ pub fn plugin_why_dependency_failed(loc: Locale, dep: String) -> String {
         Locale.Ja => "依存先の {dep} が読み込まれませんでした",
         Locale.Es => "{dep}, del que depende, no se cargó",
         Locale.Pt => "{dep}, do qual depende, não foi carregado",
+        Locale.Nb => "{dep}, som den trenger, ble ikke lastet inn",
     }
 }
 
@@ -4193,6 +4684,7 @@ pub fn plugin_why_untrusted_binary(loc: Locale) -> String {
         Locale.Ja => "ビルド済みのネイティブライブラリは開くだけでコードが実行されることがあります。バイナリを信頼できる場合に限り、プラグイン ID を calcite.properties の trusted-plugins に追加してください",
         Locale.Es => "abrir una biblioteca nativa precompilada puede ejecutar código; añade el ID del plugin a trusted-plugins en calcite.properties solo si confías en el binario",
         Locale.Pt => "abrir uma biblioteca nativa pré-compilada pode executar código; só adicione o ID do plugin a trusted-plugins em calcite.properties se confiar no binário",
+        Locale.Nb => "et ferdigbygd native bibliotek kan kjøre kode når det åpnes. Legg ID-en til i trusted-plugins i calcite.properties bare hvis du stoler på programfilen",
     }
 }
 
@@ -4203,6 +4695,7 @@ pub fn plugin_why_untrusted_source(loc: Locale) -> String {
         Locale.Ja => "--safe-only でもファイルへの書き込みやサーバーの終了が可能です。ソースを信頼できる場合に限り、プラグイン ID を trusted-source-plugins に追加してください",
         Locale.Es => "incluso con --safe-only, el código nativo puede escribir archivos o detener el servidor; añade su ID a trusted-source-plugins solo si confías en el código",
         Locale.Pt => "mesmo com --safe-only, o código nativo pode gravar arquivos ou parar o servidor; só adicione o ID a trusted-source-plugins se confiar no código",
+        Locale.Nb => "native kildekode kan skrive filer eller stoppe serveren selv med --safe-only. Legg ID-en til i trusted-source-plugins bare hvis du stoler på koden",
     }
 }
 
@@ -4213,6 +4706,7 @@ pub fn plugin_why_heap_unavailable(loc: Locale) -> String {
         Locale.Ja => "このネイティブプラグイン用のヒープを確保できませんでした",
         Locale.Es => "el servidor no pudo reservar memoria para este plugin nativo",
         Locale.Pt => "o servidor não conseguiu reservar memória para este plugin nativo",
+        Locale.Nb => "serveren klarte ikke å sette av en heap til denne native pluginen",
     }
 }
 
@@ -4223,6 +4717,7 @@ pub fn plugin_why_untrusted(loc: Locale, why: String) -> String {
         Locale.Ja => "信頼が必要です（{why}）。許可するには calcite.properties の trusted-plugins に追加してください",
         Locale.Es => "requiere confianza ({why}); añádelo a trusted-plugins en calcite.properties para permitirlo",
         Locale.Pt => "requer confiança ({why}); adicione-o a trusted-plugins em calcite.properties para permitir",
+        Locale.Nb => "den må være klarert ({why}). Legg den til i trusted-plugins i calcite.properties for å tillate den",
     }
 }
 
@@ -4233,6 +4728,7 @@ pub fn plugin_why_no_runtime(loc: Locale, what: String) -> String {
         Locale.Ja => "このサーバーでは実行できません：このシステム向けのビルドも {what} のランタイムもありません",
         Locale.Es => "nada en este servidor puede ejecutarlo: no tiene versión para este sistema ni entorno para {what}",
         Locale.Pt => "nada neste servidor consegue executá-lo: não há build para este sistema nem runtime para {what}",
+        Locale.Nb => "ingenting på denne serveren kan kjøre den: den har ingen versjon for dette systemet og ingen runtime for {what}",
     }
 }
 
@@ -4243,6 +4739,7 @@ pub fn plugin_why_compile_disabled(loc: Locale) -> String {
         Locale.Ja => String("ソースコードのプラグインです。ビルドするには calcite.properties の compile-source-plugins を有効にするか、--dev で起動してください"),
         Locale.Es => String("es código fuente; activa compile-source-plugins en calcite.properties, o arranca con --dev, para compilarlo"),
         Locale.Pt => String("é código-fonte; ative compile-source-plugins em calcite.properties, ou inicie com --dev, para compilá-lo"),
+        Locale.Nb => String("den er kildekode. Slå på compile-source-plugins i calcite.properties, eller start med --dev, for å bygge den"),
     }
 }
 
@@ -4253,6 +4750,7 @@ pub fn plugin_why_bundle_changed(loc: Locale, path: String) -> String {
         Locale.Ja => "プラグインの読み込み中に {path} が変更されました",
         Locale.Es => "{path} cambió mientras se cargaba el plugin",
         Locale.Pt => "{path} foi alterado durante o carregamento do plugin",
+        Locale.Nb => "{path} ble endret mens pluginen ble lastet inn",
     }
 }
 
@@ -4263,6 +4761,7 @@ pub fn plugin_why_bundle_too_large(loc: Locale, path: String, mib: u64) -> Strin
         Locale.Ja => "{path} がサイズ上限の {mib} MiB を超えています",
         Locale.Es => "{path} supera el límite de tamaño de {mib} MiB",
         Locale.Pt => "{path} excede o limite de tamanho de {mib} MiB",
+        Locale.Nb => "{path} er større enn grensen på {mib} MiB",
     }
 }
 
@@ -4273,6 +4772,7 @@ pub fn plugin_why_duplicate_entry(loc: Locale, path: String, name: String) -> St
         Locale.Ja => "{path} に {name} という名前の項目が複数あります",
         Locale.Es => "{path} contiene varias entradas con el nombre {name}",
         Locale.Pt => "{path} contém várias entradas com o nome {name}",
+        Locale.Nb => "{path} inneholder mer enn én fil som heter {name}",
     }
 }
 
@@ -4283,6 +4783,7 @@ pub fn plugin_why_compile_failed(loc: Locale, detail: String) -> String {
         Locale.Ja => "ビルドに失敗しました：{detail}",
         Locale.Es => "falló su compilación: {detail}",
         Locale.Pt => "a compilação falhou: {detail}",
+        Locale.Nb => "klarte ikke å bygge den: {detail}",
     }
 }
 
@@ -4293,6 +4794,7 @@ pub fn plugin_why_load_failed(loc: Locale, detail: String) -> String {
         Locale.Ja => "ライブラリを開けませんでした：{detail}",
         Locale.Es => "no se pudo abrir su biblioteca: {detail}",
         Locale.Pt => "não foi possível abrir sua biblioteca: {detail}",
+        Locale.Nb => "biblioteket ble ikke åpnet: {detail}",
     }
 }
 
@@ -4303,6 +4805,7 @@ pub fn plugin_why_on_load(loc: Locale, status: i32, name: String) -> String {
         Locale.Ja => "on_load が {status}（{name}）を返しました",
         Locale.Es => "su on_load devolvió {status} ({name})",
         Locale.Pt => "seu on_load retornou {status} ({name})",
+        Locale.Nb => "on_load returnerte {status} ({name})",
     }
 }
 
@@ -4313,6 +4816,7 @@ pub fn plugin_why_on_load_fault(loc: Locale, detail: String) -> String {
         Locale.Ja => "on_load が停止されました：{detail}",
         Locale.Es => "su on_load se detuvo: {detail}",
         Locale.Pt => "seu on_load foi interrompido: {detail}",
+        Locale.Nb => "on_load ble stoppet: {detail}",
     }
 }
 
@@ -4323,6 +4827,7 @@ pub fn plugin_why_quarantined(loc: Locale) -> String {
         Locale.Ja => String("サーバーをクラッシュさせたため隔離されています。`quarantine release <id>` で解除できます"),
         Locale.Es => String("hizo fallar el servidor y está en cuarentena; `quarantine release <id>` lo permite de nuevo"),
         Locale.Pt => String("derrubou o servidor e está em quarentena; `quarantine release <id>` o libera"),
+        Locale.Nb => String("den fikk serveren til å krasje og er satt i karantene. `quarantine release <id>` slipper den inn igjen"),
     }
 }
 
@@ -4333,6 +4838,7 @@ pub fn plugin_why_policy(loc: Locale, detail: String) -> String {
         Locale.Ja => "plugins/capabilities.toml を読み取れません（{detail}）。プラグインを読み込む前に修正してください",
         Locale.Es => "no se puede leer plugins/capabilities.toml ({detail}); corrígelo antes de cargar plugins",
         Locale.Pt => "não foi possível ler plugins/capabilities.toml ({detail}); corrija-o antes de carregar plugins",
+        Locale.Nb => "plugins/capabilities.toml kan ikke leses ({detail}). Rett den før plugins lastes inn",
     }
 }
 
@@ -4343,6 +4849,7 @@ pub fn plugin_denied(loc: Locale, id: String, caps: String) -> String {
         Locale.Ja => "プラグイン {id} が許可されていない権限を要求しました：{caps}。plugins/capabilities.toml で許可できます",
         Locale.Es => "El plugin {id} pidió capacidades que no tiene concedidas: {caps}. Concédelas en plugins/capabilities.toml",
         Locale.Pt => "O plugin {id} pediu capacidades que não foram concedidas: {caps}. Conceda-as em plugins/capabilities.toml",
+        Locale.Nb => "Pluginen {id} ba om capabilities den ikke har fått: {caps}. Gi dem i plugins/capabilities.toml",
     }
 }
 
@@ -4353,6 +4860,7 @@ pub fn plugin_unknown_capabilities(loc: Locale, id: String, names: String) -> St
         Locale.Ja => "プラグイン {id} がこのサーバーにない権限を要求しました：{names}",
         Locale.Es => "El plugin {id} pidió capacidades que este servidor no tiene: {names}",
         Locale.Pt => "O plugin {id} pediu capacidades que este servidor não tem: {names}",
+        Locale.Nb => "Pluginen {id} ba om capabilities som denne serveren ikke har: {names}",
     }
 }
 
@@ -4363,6 +4871,7 @@ pub fn plugin_fault_kind(loc: Locale, kind: String) -> String {
         Locale.Ja => if kind == "panicked" { String("パニックしました") } else if kind == "out_of_fuel" { String("実行予算を使い切りました") } else if kind == "over_budget" { String("時間予算を超えました") } else { String("失敗しました") },
         Locale.Es => if kind == "panicked" { String("entró en pánico") } else if kind == "out_of_fuel" { String("agotó su presupuesto") } else if kind == "over_budget" { String("superó su presupuesto de tiempo") } else { String("falló") },
         Locale.Pt => if kind == "panicked" { String("entrou em pânico") } else if kind == "out_of_fuel" { String("esgotou seu orçamento") } else if kind == "over_budget" { String("estourou seu orçamento de tempo") } else { String("falhou") },
+        Locale.Nb => if kind == "panicked" { String("fikk panikk") } else if kind == "out_of_fuel" { String("brukte opp budsjettet sitt") } else if kind == "over_budget" { String("gikk over tidsbudsjettet sitt") } else { String("gikk galt") },
     }
 }
 
@@ -4376,6 +4885,7 @@ pub fn plugin_fault(loc: Locale, id: String, handler: String, what: String, mess
             Locale.Ja => "。レポート：{report}",
             Locale.Es => "; informe: {report}",
             Locale.Pt => "; relatório: {report}",
+            Locale.Nb => "; rapport: {report}",
         }
     }
     return match loc {
@@ -4384,6 +4894,7 @@ pub fn plugin_fault(loc: Locale, id: String, handler: String, what: String, mess
         Locale.Ja => "プラグイン {id} が {handler} で{what}：{message}（障害 {count}/{limit}）{at}",
         Locale.Es => "El plugin {id} {what} en {handler}: {message} (fallo {count} de {limit}){at}",
         Locale.Pt => "O plugin {id} {what} em {handler}: {message} (falha {count} de {limit}){at}",
+        Locale.Nb => "Pluginen {id} {what} i {handler}: {message} (feil {count} av {limit}){at}",
     }
 }
 
@@ -4394,6 +4905,7 @@ pub fn plugin_disabled_console(loc: Locale, id: String, faults: usize, seconds: 
         Locale.Ja => "プラグイン停止：{id} が {seconds} 秒以内に {faults} 回障害を起こしたため停止し、メモリを解放しました。サーバーは稼働を続けます。最新レポート：{report}",
         Locale.Es => "PLUGIN DESACTIVADO: {id} falló {faults} veces en {seconds} s, así que se detuvo y se liberó su memoria. El servidor sigue funcionando. Último informe: {report}",
         Locale.Pt => "PLUGIN DESATIVADO: {id} falhou {faults} vezes em {seconds} s, então foi interrompido e sua memória liberada. O servidor continua rodando. Último relatório: {report}",
+        Locale.Nb => "PLUGIN SLÅTT AV: {id} gikk galt {faults} ganger på {seconds} s, så den ble stoppet og minnet ble frigjort. Serveren kjører videre. Siste rapport: {report}",
     }
 }
 
@@ -4404,6 +4916,7 @@ pub fn plugin_permission_conflict(loc: Locale, winner: String, others: String) -
         Locale.Ja => "権限プロバイダーが競合しています。{others} ではなく {winner} を使用します。",
         Locale.Es => "Conflicto de proveedores de permisos: se usa {winner} en lugar de {others}.",
         Locale.Pt => "Conflito de provedores de permissões: será usado {winner} em vez de {others}.",
+        Locale.Nb => "Konflikt mellom plugins som styrer tillatelser: bruker {winner} i stedet for {others}.",
     }
 }
 
@@ -4414,6 +4927,7 @@ pub fn plugin_invalid_permission_override(loc: Locale) -> String {
         Locale.Ja => "plugins/overrides.toml から権限プロバイダーを選択できません。プラグインの優先度を使用します。",
         Locale.Es => "No se pudo elegir el proveedor de permisos de plugins/overrides.toml. Se usará la prioridad de los plugins.",
         Locale.Pt => "Não foi possível selecionar o provedor de permissões de plugins/overrides.toml. Será usada a prioridade dos plugins.",
+        Locale.Nb => "Kunne ikke velge pluginen som styrer tillatelser, fra plugins/overrides.toml. Bruker prioriteten til pluginene.",
     }
 }
 
@@ -4424,6 +4938,7 @@ pub fn plugin_disabled_chat(loc: Locale, id: String, faults: usize, seconds: i32
         Locale.Ja => "[Calcite] プラグイン {id} は {seconds} 秒間に {faults} 回障害を起こしたため停止されました。サーバーは稼働中です。詳細は crash-reports/ を参照してください。",
         Locale.Es => "[Calcite] El plugin {id} se desactivó tras {faults} fallos en {seconds} s. El servidor sigue funcionando; mira crash-reports/ para más detalles.",
         Locale.Pt => "[Calcite] O plugin {id} foi desativado após {faults} falhas em {seconds} s. O servidor continua rodando; veja crash-reports/ para detalhes.",
+        Locale.Nb => "[Calcite] Pluginen {id} ble slått av etter {faults} feil på {seconds} s. Serveren kjører videre. Se crash-reports/ for detaljer.",
     }
 }
 
@@ -4434,6 +4949,7 @@ pub fn wasm_sidecar_missing(loc: Locale, name: String, looked: String) -> String
         Locale.Ja => "WASM プラグインには Wasmtime ライブラリ {name} が必要ですが、{looked} にありません",
         Locale.Es => "Los plugins WASM necesitan la biblioteca de Wasmtime {name}, que no está en {looked}",
         Locale.Pt => "Plugins WASM precisam da biblioteca do Wasmtime {name}, que não está em {looked}",
+        Locale.Nb => "WASM-plugins trenger Wasmtime-biblioteket {name}, som ikke ligger i {looked}",
     }
 }
 
@@ -4444,6 +4960,7 @@ pub fn wasm_sidecar_downloading(loc: Locale, url: String) -> String {
         Locale.Ja => "固定版の Wasmtime ライブラリを {url} からダウンロードしています",
         Locale.Es => "Descargando la biblioteca de Wasmtime fijada desde {url}",
         Locale.Pt => "Baixando a biblioteca fixada do Wasmtime de {url}",
+        Locale.Nb => "Laster ned den fastsatte versjonen av Wasmtime-biblioteket fra {url}",
     }
 }
 
@@ -4454,6 +4971,7 @@ pub fn wasm_sidecar_download_failed(loc: Locale, url: String, why: String) -> St
         Locale.Ja => "{url} から Wasmtime ライブラリをダウンロードできませんでした：{why}",
         Locale.Es => "No se pudo descargar la biblioteca de Wasmtime desde {url}: {why}",
         Locale.Pt => "Não foi possível baixar a biblioteca do Wasmtime de {url}: {why}",
+        Locale.Nb => "Kunne ikke laste ned Wasmtime-biblioteket fra {url}: {why}",
     }
 }
 
@@ -4464,6 +4982,7 @@ pub fn wasm_sidecar_mismatch(loc: Locale, from: String, sha256: String) -> Strin
         Locale.Ja => "{from} の Wasmtime ライブラリは固定版ではありません。SHA-256 は {sha256} です",
         Locale.Es => "La biblioteca de Wasmtime de {from} no es la compilación fijada: su SHA-256 es {sha256}",
         Locale.Pt => "A biblioteca do Wasmtime de {from} não é a build fixada: seu SHA-256 é {sha256}",
+        Locale.Nb => "Wasmtime-biblioteket fra {from} er ikke den fastsatte versjonen: SHA-256 er {sha256}",
     }
 }
 
@@ -4474,6 +4993,7 @@ pub fn wasm_sidecar_no_pin(loc: Locale, target: String) -> String {
         Locale.Ja => "{target} 向けの固定版 Wasmtime はありません。Wasmtime ライブラリを calcite と同じ場所に置いてください",
         Locale.Es => "No hay una compilación de Wasmtime fijada para {target}; pon la biblioteca de Wasmtime junto a calcite",
         Locale.Pt => "Não há build fixada do Wasmtime para {target}; coloque a biblioteca do Wasmtime ao lado do calcite",
+        Locale.Nb => "Det finnes ingen fastsatt Wasmtime-versjon for {target}. Legg Wasmtime-biblioteket ved siden av calcite",
     }
 }
 
@@ -4484,6 +5004,7 @@ pub fn wasm_sidecar_save_failed(loc: Locale, why: String) -> String {
         Locale.Ja => "Wasmtime ライブラリを保存できませんでした：{why}",
         Locale.Es => "No se pudo guardar la biblioteca de Wasmtime: {why}",
         Locale.Pt => "Não foi possível salvar a biblioteca do Wasmtime: {why}",
+        Locale.Nb => "Kunne ikke lagre Wasmtime-biblioteket: {why}",
     }
 }
 
@@ -4494,6 +5015,7 @@ pub fn wasm_sidecar_open_failed(loc: Locale, path: String, why: String) -> Strin
         Locale.Ja => "Wasmtime ライブラリ {path} を開けませんでした：{why}",
         Locale.Es => "No se pudo abrir la biblioteca de Wasmtime {path}: {why}",
         Locale.Pt => "Não foi possível abrir a biblioteca do Wasmtime {path}: {why}",
+        Locale.Nb => "Kunne ikke åpne Wasmtime-biblioteket {path}: {why}",
     }
 }
 
@@ -4504,6 +5026,7 @@ pub fn wasm_plugin_invalid(loc: Locale, plugin: String, why: String) -> String {
         Locale.Ja => "WASM プラグイン {plugin} を読み込めません：{why}",
         Locale.Es => "El plugin WASM {plugin} no se puede cargar: {why}",
         Locale.Pt => "O plugin WASM {plugin} não pode ser carregado: {why}",
+        Locale.Nb => "WASM-pluginen {plugin} kan ikke lastes inn: {why}",
     }
 }
 
@@ -4514,6 +5037,7 @@ pub fn wasm_import_foreign(loc: Locale, from: String, name: String) -> String {
         Locale.Ja => "Calcite が提供していない {from} から {name} をインポートしています",
         Locale.Es => "importa {name} de {from}, que Calcite no proporciona",
         Locale.Pt => "ele importa {name} de {from}, que o Calcite não fornece",
+        Locale.Nb => "den importerer {name} fra {from}, som Calcite ikke tilbyr",
     }
 }
 
@@ -4524,6 +5048,7 @@ pub fn wasm_import_shape(loc: Locale, from: String, name: String) -> String {
         Locale.Ja => "インポート {from}.{name} が i32 を 1 つ返す関数ではありません",
         Locale.Es => "su importación {from}.{name} no es una función que devuelva un i32",
         Locale.Pt => "a importação {from}.{name} não é uma função que retorna um i32",
+        Locale.Nb => "importen {from}.{name} er ikke en funksjon som returnerer én i32",
     }
 }
 
@@ -4534,6 +5059,7 @@ pub fn wasm_export_missing(loc: Locale, name: String) -> String {
         Locale.Ja => "{name} をエクスポートしていません",
         Locale.Es => "no exporta {name}",
         Locale.Pt => "ele não exporta {name}",
+        Locale.Nb => "den eksporterer ikke {name}",
     }
 }
 
@@ -4544,6 +5070,7 @@ pub fn wasm_export_shape(loc: Locale, name: String) -> String {
         Locale.Ja => "エクスポート {name} のシグネチャが ABI の期待と一致しません",
         Locale.Es => "su exportación {name} no tiene la firma que espera la ABI",
         Locale.Pt => "a exportação {name} não tem a assinatura esperada pela ABI",
+        Locale.Nb => "eksporten {name} har ikke signaturen ABI-en forventer",
     }
 }
 
@@ -4554,6 +5081,7 @@ pub fn wasm_plugin_abi(loc: Locale, major: u32, want: u32) -> String {
         Locale.Ja => "calcite_v{major} 向けにビルドされていますが、このサーバーは calcite_v{want} です",
         Locale.Es => "se compiló para calcite_v{major}, y este servidor usa calcite_v{want}",
         Locale.Pt => "ele foi compilado para calcite_v{major}, e este servidor usa calcite_v{want}",
+        Locale.Nb => "den ble bygd for calcite_v{major}, og denne serveren snakker calcite_v{want}",
     }
 }
 
@@ -4564,6 +5092,7 @@ pub fn plugin_fault_alert(loc: Locale, plugin: String, what: String) -> String {
         Locale.Ja => "プラグイン {plugin} を停止しました：{what}",
         Locale.Es => "Se detuvo el plugin {plugin}: {what}",
         Locale.Pt => "O plugin {plugin} foi interrompido: {what}",
+        Locale.Nb => "Pluginen {plugin} ble stoppet: {what}",
     }
 }
 
@@ -4574,6 +5103,7 @@ pub fn plugin_fault_panic(loc: Locale, message: String, at: String) -> String {
         Locale.Ja => "{at} でパニックしました：{message}",
         Locale.Es => "entró en pánico en {at}: {message}",
         Locale.Pt => "ele entrou em pânico em {at}: {message}",
+        Locale.Nb => "den fikk panikk ved {at}: {message}",
     }
 }
 
@@ -4584,6 +5114,7 @@ pub fn plugin_fault_fuel(loc: Locale, ms: u32) -> String {
         Locale.Ja => "{ms} ms の予算分の燃料を使い切りました",
         Locale.Es => "agotó su combustible para un presupuesto de {ms} ms",
         Locale.Pt => "ele esgotou o combustível de um orçamento de {ms} ms",
+        Locale.Nb => "den brukte opp fuel-en sin for et budsjett på {ms} ms",
     }
 }
 
@@ -4594,6 +5125,7 @@ pub fn plugin_fault_time(loc: Locale, ms: u32) -> String {
         Locale.Ja => "{ms} ms の予算を超えて実行されました",
         Locale.Es => "superó su presupuesto de {ms} ms",
         Locale.Pt => "ele passou do orçamento de {ms} ms",
+        Locale.Nb => "den gikk over budsjettet på {ms} ms",
     }
 }
 
@@ -4604,6 +5136,7 @@ pub fn plugin_fault_memory(loc: Locale, mib: u64) -> String {
         Locale.Ja => "上限 {mib} MiB を超えるメモリを必要としました",
         Locale.Es => "necesitó más de sus {mib} MiB de memoria",
         Locale.Pt => "ele precisou de mais do que seus {mib} MiB de memória",
+        Locale.Nb => "den trengte mer enn de {mib} MiB minne den har",
     }
 }
 
@@ -4614,6 +5147,7 @@ pub fn plugin_fault_trap(loc: Locale, message: String) -> String {
         Locale.Ja => "トラップが発生しました：{message}",
         Locale.Es => "provocó una trampa: {message}",
         Locale.Pt => "ele disparou uma trap: {message}",
+        Locale.Nb => "den stoppet i en trap: {message}",
     }
 }
 
@@ -4624,6 +5158,7 @@ pub fn plugin_fault_host(loc: Locale, function: String, message: String) -> Stri
         Locale.Ja => "{function} の呼び出し中にサーバーがパニックしました：{message}",
         Locale.Es => "el servidor entró en pánico dentro de su llamada a {function}: {message}",
         Locale.Pt => "o servidor entrou em pânico dentro da chamada a {function}: {message}",
+        Locale.Nb => "serveren fikk panikk inne i kallet til {function}: {message}",
     }
 }
 
@@ -4634,6 +5169,7 @@ pub fn plugin_fault_poisoned(loc: Locale) -> String {
         Locale.Ja => String("以前の障害で使用できなくなっています。再読み込みが必要です"),
         Locale.Es => String("un fallo anterior lo dejó inutilizable hasta que se recargue"),
         Locale.Pt => String("uma falha anterior o deixou inutilizável até ser recarregado"),
+        Locale.Nb => String("en tidligere feil gjorde den ubrukelig til den lastes inn på nytt"),
     }
 }
 
@@ -4644,6 +5180,7 @@ pub fn plugin_fault_busy(loc: Locale) -> String {
         Locale.Ja => String("前の呼び出しが終わる前に再び呼び出されました"),
         Locale.Es => String("se le llamó de nuevo mientras otra llamada seguía en curso"),
         Locale.Pt => String("ele foi chamado de novo enquanto outra chamada ainda estava em andamento"),
+        Locale.Nb => String("den ble kalt igjen mens et kall inn i den fortsatt kjørte"),
     }
 }
 
@@ -4654,5 +5191,6 @@ pub fn plugin_fault_unknown_plugin(loc: Locale) -> String {
         Locale.Ja => String("その ID の読み込み済みプラグインはありません"),
         Locale.Es => String("ningún plugin cargado tiene ese ID"),
         Locale.Pt => String("nenhum plugin carregado tem esse ID"),
+        Locale.Nb => String("ingen innlastet plugin har den ID-en"),
     }
 }

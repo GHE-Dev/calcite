@@ -50,7 +50,7 @@ pub struct CalciteConfig {
     /// file, a pipe or a hosting panel's console it's the plain log. Any other value is `off`.
     pub console_dashboard: String
     /// `language`, default `auto`: language for Calcite's commands, in-game messages, and
-    /// Calcite-styled console UI (`auto`, `en`, `zh`, `ja`, `es`, `pt`, or a standard locale tag
+    /// Calcite-styled console UI (`auto`, `en`, `zh`, `ja`, `es`, `pt`, `nb`, or a standard locale tag
     /// such as `zh-CN` or `pt-BR`). `auto` follows each player's Minecraft client language in game
     /// and the terminal's system locale on interactive consoles (falling back to English).
     pub language: String
@@ -483,7 +483,7 @@ pub fn default_text() -> String {
     out.push_str("# server is doing: TPS, MSPT, players, RAM, CPU, chunks and uptime. Commands are typed\n")
     out.push_str("# beside it. It's drawn only on a terminal, never in a file, a pipe or a hosting panel.\n")
     out.push_str("console-dashboard=off\n")
-    out.push_str("# language: auto, en, zh, ja, es, or pt (standard tags like zh-CN and pt-BR also work).\n")
+    out.push_str("# language: auto, en, zh, ja, es, pt, or nb (standard tags like zh-CN and pt-BR also work).\n")
     out.push_str("# auto follows each player's Minecraft client language in game and the terminal's system\n")
     out.push_str("# locale on interactive consoles. logs/latest.log always stays in vanilla's format.\n")
     out.push_str("language=auto\n")

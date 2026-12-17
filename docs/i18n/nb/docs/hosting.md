@@ -1,0 +1,469 @@
+---
+title: Omstarter, krasj og hosting
+description: Hot restart, gjenoppretting etter krasj, rescue-journalen og hosting.
+---
+
+# Hosting av Calcite
+
+Calcite er åpen kildekode under [MIT-lisensen](../LICENSE). Hvem som helst kan kjøre eller tilby Calcite, også hostingselskaper og kontrollpaneler, uten egen lisens eller registrering. Ta med `LICENSE` og `NOTICE` i kopier du distribuerer, slik MIT-lisensen krever.
+
+## Hot restart {#hot-restarts}
+
+Ved en hot restart tar en ny prosess over for serveren som kjører – med en ny versjon eller den samme – og spillerne blir værende pålogget. De ser ingen lasteskjerm og får ikke tilsendt chunkene sine på nytt. Verden står stille et øyeblikk, omtrent like lenge som en lag-spike, og så fortsetter spillet.
+
+Slik starter du en:
+
+- `restart` i konsollen, eller `/restart` for en operatør på nivå 4;
+- `restart into <path>` i konsollen, som starter programmet på den stien i stedet for `restart-binary`. RCON kan bare bruke den med `restart-into-from-rcon=true`, og spillere kan ikke bruke den i det hele tatt;
+- `restart transfer`, som i stedet sender spillerne over til den nye prosessen med overføring, slik det skjer når de ikke kan tas med over (se under);
+- SIGUSR2, som i `kill -USR2 <pid>` eller `docker kill --signal USR2 <container>`.
+
+SIGTERM, SIGINT og SIGHUP stopper fortsatt serveren.
+
+Hot restart krever Linux eller macOS, og er testet på Linux. På Windows, og når serveren tar opp inndataene sine (`record-inputs`), gjør `restart` i stedet en omstart med overføring (se under).
+
+### Hva som skjer {#what-happens}
+
+1. Når prosessen byttes ut direkte, starter den gamle serveren det nye programmet med en gang som sin egen barneprosess med `--prewarm`, mens den selv fortsetter å kjøre tick. Barneprosessen arver lyttesocketen, socketen til hver spiller i verden, holderens kanal og en privat kontrollkanal. Før den gamle serveren starter barneprosessen, tar den et øyeblikksbilde av filene som barneprosessen leser, og som serveren som kjører, kan skrive til (`server.properties`, `calcite.properties`, `ops.json`, `whitelist.json`, `banned-players.json`, `banned-ips.json` og `usercache.json`). Barneprosessen åpner verdensmappen uten å ta låsen på den, lar `server.properties` være i fred og holder tilbake logglinjene sine. Den gjør ferdig alt i oppstarten som ikke endres mens den gamle serveren kjører (datapacks, registre, verdensgeneratorer, fakta om blokker og mobs, item-kodeker og loot-tabeller), melder så på kontrollkanalen at den er varm, og venter. En `stop` mens den varmes opp, avbryter oppvarmingen og stopper barneprosessen, og en ny `restart` må vente.
+2. Så snart barneprosessen melder at den er varm, fryser den gamle serveren. Med `restart-messages` på får spillerne beskjed over hotbaren: «Restarting… back in a moment». Som standard får de ingen beskjed om en hot restart. Serveren slutter å kjøre tick og slutter å lese det spillerne sender, som blir liggende ulest i systemets buffere. Det den allerede har lest, men ikke behandlet, behandles først, slik neste tick ville ha gjort, og blokkene som er endret siden forrige tick, sendes ut. Den slutter også å ta imot tilkoblinger, så nye tilkoblinger venter i systemets kø på den prosessen som fortsetter. Skjermen hver spiller har åpen, lukkes, så det som lå på musepekeren eller i crafting-rutenettet, går tilbake til inventaret. Tilkoblinger som fortsatt holder på å logge inn eller konfigureres, får beskjed om å koble til igjen om et øyeblikk.
+3. Verden lagres slik `stop` lagrer den, men ingenting lastes ut: spillere, chunker, entiteter, interessepunkter, verdensdataene og `level.dat`. Serveren venter til alt ligger på disken (i opptil 30 sekunder), og sender i mellomtiden tiden til klientene hvert 10. sekund, så en treg lagring ikke gir dem tidsavbrudd. Så sender den tiden én gang til. Herfra verken skriver eller leser den gamle serveren verdensfilene, heller ikke til verdensgenerering, inntil omstarten eventuelt mislykkes og den kjører videre. Da leser den dem inn på nytt. Rescue-journalen dens fjernes først, slik et rent stopp fjerner den, og den nye prosessen starter sin egen. En gammel server som kjører videre, starter journalen sin på nytt. Deretter slipper den gamle serveren låsen på verden.
+4. Før den gamle serveren gir noe videre til den varme barneprosessen, sjekker den at hver spiller som nå er i verden, allerede var gitt til barneprosessen da oppvarmingen startet, og at ingen av filene i øyeblikksbildet er endret siden. Hvis en spiller forlot spillet under oppvarmingen, oppgir den gamle serveren først socketen til spilleren, så barneprosessen lukker den. Over kontrollkanalen sender den så tilkoblingstilstanden til hver spiller: krypteringstilstanden i begge retninger midt i strømmen, komprimeringsterskelen, pakker som har kommet inn og ikke er lest, byte som allerede er sendt til spillerens tilkobling, men som systemet ikke hadde tatt imot ennå (dem sender barneprosessen først), keep-alive, spillerens entitets-ID, chunkene klienten har, bekreftelser på teleportering og blokkendringer som fortsatt venter, blokken spilleren holder på å knuse, container-ID-er, chat-økten og signeringskjeden, chat-signaturene klienten tar vare på, og cooldowns på items.
+5. Når barneprosessen får overleveringen, lukker den socketene til spillere som har forlatt spillet, skriver ut logglinjene den holdt tilbake, skriver `server.properties`, tar verdenslåsen og leser `level.dat` på nytt slik frysingen etterlot den. Hvis datapackene som er slått på eller av i verden, feature flags som er slått på, eller generatorinnstillingene er endret siden den begynte å varme opp, sier den hvorfor og stopper, så den gamle serveren kjører videre. Først da leser den de lagrede dataene (gamerules, scoreboard, raids og resten) og spillerne, så ingenting som ble lagret under frysingen, leses i utdatert form. Den gjør klar chunkene og fremskrittene til hver spiller og melder at den er klar. Hvis den ikke kan ta over, for eksempel fordi innstillingene for administrasjonsserveren er feil, eller fordi den måtte ha oppgradert verdensfilene, sier den hvorfor i stedet, før den skriver noe til verdensfilene. Inntil den får klarsignal, er det bare den gamle serveren som leser fra eller skriver til socketen til en spiller.
+6. Den gamle serveren stopper RCON, query-lytteren og administrasjonsserveren, så barneprosessen kan lytte på portene deres, og gir barneprosessen klarsignal. Barneprosessen tar over socketene og setter hver spiller inn i spillet slik klienten allerede har det, uten å sende noe klienten allerede har. Klienten får ferske kopier av entitetene rundt seg, boss bars, kommandotreet og inventaret, og av det som er endret siden spilleren kom inn (se under). Det hver spiller har sendt, leses når chunkene rundt spilleren er lastet inn, så ingenting spilleren gjør, havner i en chunk serveren ikke har ennå. Med `restart-messages` på ser spillerne «Back! (restart took 312 ms)».
+7. Barneprosessen melder at den kjører, når den har kjørt i 3 sekunder. Fram til da venter den gamle serveren uten å kjøre tick, og fortsetter å lese konsollen. Det som skrives der, sender den videre så barneprosessen kjører det, også kommandoer som ble skrevet under lagringen. Barneprosessen leser konsollen selv når den gamle serveren er borte, så de leser den aldri samtidig. En omstart som blir bedt om i disse sekundene, venter til den gamle serveren er borte. Et stopp stopper barneprosessen, og den gamle serveren slipper taket.
+
+Når den forvarmede prosessen ikke kan brukes:
+
+- Hvis barneprosessen som varmes opp, ikke melder at den er varm innen `restart-timeout` sekunder, avbryter den gamle serveren og dreper den, logger hvorfor på en linje som begynner med `**** RESTART FAILED`, og kjører videre med spillerne sine uten å ha frosset i det hele tatt. Med `restart-messages` på ser spillerne «Restart failed, the server runs on».
+- Hvis barneprosessen som varmes opp, avslutter for tidlig eller melder noe annet enn at den er varm (for eksempel en eldre versjon uten `--prewarm`), eller hvis en spiller kommer inn under oppvarmingen (selv på et socketnummer som en spiller som forlot spillet, hadde brukt), avbryter den gamle serveren og dreper den. Så gjør den omstarten uten forvarming: den fryser, lagrer og starter det nye programmet fra bunnen av etter frysingen.
+- Hvis en spiller kommer inn under frysingen, eller noen av filene i øyeblikksbildet (`server.properties`, `calcite.properties`, `ops.json`, `whitelist.json`, `banned-players.json`, `banned-ips.json` eller `usercache.json`) endres under oppvarmingen eller frysingen, avbryter den gamle serveren og dreper den varme barneprosessen. Så starter den det nye programmet på nytt og gir det den allerede frosne serveren.
+
+Hvis barneprosessen etter frysingen sier at den ikke kan ta over, ikke melder at den er klar i tide, avslutter først eller ikke kan startes (eller hvis lagringen ikke blir ferdig på 30 sekunder), dreper den gamle serveren den, tar tilbake verdenslåsen og kjører videre med alle spillerne fortsatt tilkoblet. Konsollen sier hvorfor på en linje som begynner med `**** RESTART FAILED`, og med `restart-messages` på ser spillerne «Restart failed, the server runs on». «I tide» betyr innen `restart-timeout` sekunder etter at overleveringen er sendt når lagringen er ferdig, og aldri mer enn 27 sekunder etter at klientene sist fikk tilsendt tiden, så de ikke får tidsavbrudd.
+
+Hvis barneprosessen avslutter, eller ikke melder at den kjører innen 60 sekunder, etter at den har fått klarsignal, tar den gamle serveren over igjen: den dreper barneprosessen, tar tilbake verdenslåsen, lytter igjen og starter RCON og query-lytteren på nytt. Administrasjonsserveren forblir av til neste omstart. Spillernes tilkoblinger var allerede gått videre i barneprosessen, og den gamle serveren kan ikke fortsette derfra, så de lukkes, og spillerne kan koble til igjen med en gang. Når supervisoren holder tilkoblingene ([Spillere gjennom et krasj](#players-through-a-crash)), lukkes de ikke: den holder spillerne som ved et krasj, og den gamle serveren konfigurerer dem på nytt og logger dem inn. Konsollen sier hvorfor på en linje som begynner med `**** RESTART FAILED after the new process took over`.
+
+Når den gamle serveren har sluppet taket, avslutter den enten, eller blir en holder (se under) hvis det som startet Calcite, venter på akkurat denne prosessen. Den nye prosessen fortsetter å skrive til den samme `logs/latest.log`. En ny versjon som krasjer etter at den har meldt at den kjører, er et krasj som alle andre: se [Spillere gjennom et krasj](#players-through-a-crash).
+
+### Hvor lang tid det tar {#how-long-it-takes}
+
+Den nye prosessen starter mens den gamle serveren fortsatt kjører, og den gamle fryser først når den nye melder at den er varm ([D2268](decisions.md)). Spillerne venter altså på lagringen og overleveringen, ikke på at en server skal starte.
+
+Målt med `src/rig/hot_restart.calx` på release-bygget, på Linux i Docker under WSL 2 med 16 tråder og maskinen ellers i ro: 2 spillere, online, kryptert og komprimert, i en ny superflat-verden med render distance 4. «Fra frysing til overlevering» er tiden fra den gamle serveren sluttet å kjøre tick, til den nye prosessen hadde spillerne, slik serveren logger det, som median av 6 kjøringer.
+
+| Spillere | Modus | Fra frysing til overlevering |
+| --- | --- | --- |
+| 2 | `restart` | 142 ms |
+| 2 | SIGUSR2 gjennom holderen | 140 ms |
+| 2 | én spiller som ikke leser | 147 ms |
+| 2 | etter at `view-distance`, `simulation-distance` og `difficulty` er endret, tatt i bruk i spillet | 143 ms |
+| 2 | etter endrede innstillinger som spillerne som allerede er pålogget, beholder som før | 146 ms |
+| 2 | etter at en datapack har endret registrene, begge spillerne konfigurert på nytt | 140 ms |
+| 2 | til en annen versjon | 143 ms |
+
+Før D2268 startet den nye prosessen først etter frysingen, og de samme sju tilfellene tok 386 til 871 ms. En treg lagring gjør fortsatt frysingen like lang som lagringen tar: med lagringen tvunget til å ta 25 s, målt før D2268, varte frysingen i 25,3 s, og klientene fikk tilsendt tiden hvert 10. sekund i mellomtiden. En klient gir opp en server den ikke har hørt noe fra på 30 sekunder, så ventetiden på den nye prosessen regnes fra da klientene sist fikk tilsendt tiden, etter lagringen.
+
+Mens den nye prosessen laster inn verden, holder den gamle fortsatt på sin egen, så i de sekundene trenger maskinen minne til to servere. I en container med minnegrense må du sette av plass til begge, ellers kan OOM-killeren i kjernen avslutte en av dem. Hvis den avslutter den nye prosessen, kjører den gamle videre med spillerne sine. Hvis den avslutter den gamle først, blir spillerne på den koblet fra.
+
+### Innstillinger {#settings}
+
+I calcite.properties:
+
+| Innstilling | Standard | Hva den gjør |
+| --- | --- | --- |
+| `hot-restart` | `true` | `false` får `restart` til å sende spillerne til den nye prosessen med overføring i stedet |
+| `restart-binary` | tom | Programmet en omstart starter. Det leses på nytt ved hver omstart. Tom betyr programmet serveren ble startet som, på samme sti |
+| `restart-into-from-rcon` | `false` | Lar RCON bruke `restart into <path>`. Det leses når serveren starter |
+| `restart-messages` | `false` | Forteller spillerne over hotbaren at serveren starter på nytt, at den er tilbake og hvor lang tid det tok, og at en omstart mislyktes, med tekstene under |
+| `restart-message-start` | `Restarting… back in a moment` | Vises når serveren fryser. Tom viser ingenting |
+| `restart-message-back` | `Back! (restart took {ms} ms)` | Vises når den nye prosessen har spillerne. `{ms}` er hvor lang tid omstarten tok. Tom viser ingenting |
+| `restart-message-failed` | `Restart failed, the server runs on` | Vises når en omstart mislykkes og serveren kjører videre. Tom viser ingenting |
+| `restart-message-missing` | `Restart failed: the new build isn't there` | Vises når programmet serveren skal startes på nytt med, ikke finnes. Tom viser ingenting |
+| `restart-rejoin-message` | `The server is restarting. Join again in a moment.` | Grunnen som vises når en spiller blir koblet fra fordi omstarten ikke kan holde spilleren tilkoblet, så spilleren må koble til igjen. Den vises alltid, og tom betyr standardteksten |
+| `restart-timeout` | 15 | Hvor mange sekunder serveren venter på at den nye prosessen skal bli klar, før den tar spillerne tilbake, fra 1 til 25 |
+
+Svaret fra selve `restart`-kommandoen, «Restarting the server», er kommandotilbakemelding, slik «Stopping the server» fra `stop` er det. Spilleren som kjørte kommandoen, ser det der gamerulen `send_command_feedback` tillater det, og andre operatører ser «[Name: Restarting the server]», slik vanilla viser dem kommandoene til enhver operatør, eller konsollens kommandoer der `broadcast-console-to-ops` er på.
+
+### Oppdatering {#upgrading}
+
+Legg den nye versjonen på stien serveren ble startet fra, eller der `restart-binary` peker, og kjør `restart`. Linux lar deg ikke skrive over et program som kjører («Text file busy»), så kopier den nye versjonen ved siden av og gi den nytt navn, så den havner på plass: `cp calcite-new /srv/mc/calcite.tmp && mv /srv/mc/calcite.tmp /srv/mc/calcite`. Prosessen som kjører, holder den gamle filen åpen, og omstarten starter den nye. En omstart starter selve stien, ikke filen en lenke pekte på da serveren startet, så det fungerer også å flytte en lenke til den nye versjonen. Vil du prøve en versjon uten å bytte ut noe, bruker du `restart into /path/to/calcite`. Hvis den ikke klarer å starte, kjører den gamle serveren videre.
+
+En versjon som måtte ha oppgradert verdensfilene på disken, kan ikke ta over mens den gamle serveren har dem åpne. Da kjører den gamle serveren videre og sier fra. Stopp serveren og start den nye versjonen i stedet.
+
+### Hva som er endret siden spillerne kom inn {#what-changed-since-the-players-joined}
+
+En innstilling som er endret før omstarten, eller en ny versjon, kan bety at den nye prosessen ville fortalt klientene noe annet enn det de fikk høre da de kom inn. Den sier hva som er endret, på en linje som begynner med `Changed since the clients joined`, og tar i bruk hver endring på én av tre måter. Ingen av dem kobler fra noen.
+
+**I spillet.** Den nye prosessen sender de samme pakkene som vanilla sender når det samme endres på en server som kjører:
+
+| Hva som er endret | Hva spillerne får |
+| --- | --- |
+| `view-distance`, `force-view-distance` | Den nye radiusen, og deretter chunkene en større synsvidde trenger. Ved en mindre synsvidde forsvinner chunkene utenfor |
+| `simulation-distance` | Den nye simulation distance |
+| `difficulty` | Den nye vanskelighetsgraden |
+| `op-permission-level`, operatører | Tillatelsesnivået deres og kommandotreet |
+| Gamerulene `reduced_debug_info`, `immediate_respawn` og `limited_crafting` | Entitetshendelsen og spillhendelsene som hører til |
+| `motd`, `server-icon.png` | Serverdataene |
+| `bug-report-link` | Serverlenkene |
+| `resource-pack`, `resource-pack-sha1`, `resource-pack-id`, `resource-pack-prompt`, `require-resource-pack` | Den gamle resource packen fjernes, og den nye tilbys. Avslår spilleren en påkrevd pakke, blir spilleren koblet fra, slik som ved innlogging |
+| `max-world-size`, world borderen | World borderen |
+| Tagger, oppskrifter og fremskritt, fra datapacks eller en ny versjon | Taggene, oppskriftene, oppskriftsboken og fremskrittene |
+| Alt annet i spillet | Tab-listen, tiden, været, spawnpunktet, tick-raten, helsen, erfaringen, effektene, attributtene, boss bars, kommandoene og inventaret sendes på nytt |
+
+Disse forteller ikke klientene noe og gjelder fra den nye prosessen starter: `allow-flight`, `broadcast-console-to-ops`, `broadcast-rcon-to-ops`, `chat-spam-threshold-seconds`, `command-spam-threshold-seconds`, `enable-status`, `entity-broadcast-range-percentage`, `function-permission-level`, `hide-online-players`, `log-ips`, `max-chained-neighbor-updates`, `max-tick-time`, `pause-when-empty-seconds`, `player-idle-timeout`, `rate-limit`, `region-file-compression`, `spawn-protection`, `sync-chunk-writes`, `text-filtering-config`, `text-filtering-version`; lytterne, `enable-query`, `query.port`, `enable-rcon`, `rcon.port`, `rcon.password`, `management-server-*`, `status-heartbeat-interval`; og alt i calcite.properties: `console-style`, `console-dashboard`, `chunk-send-cap`, `chunk-send-multiplier`, `chunk-send-boost`, `chunk-send-batches`, `player-chunk-loads`, `chunk-workers`, `hot-restart`, `restart-binary`, `restart-messages` og tekstene til den, `restart-rejoin-message`, `restart-timeout`, `restart-into-from-rcon`, `restart-transfer-address`, `level-random-seed`, `rig-gate`, `rescue-journal`, `rescue-interval-ticks`, `rescue-journal-max-mb`.
+
+**Beholdt for spillerne som allerede er pålogget.** Hver tilkobling beholder det den fikk da den logget inn, og den nye verdien gjelder for senere innlogginger:
+
+| Hva som er endret | For spillerne som allerede er pålogget |
+| --- | --- |
+| `network-compression-threshold` | Hver tilkobling beholder terskelen den fikk |
+| `enforce-secure-profile` | Hver tilkobling beholder det innloggingen sa, og chatten sjekkes ut fra det |
+| `online-mode`, `prevent-proxy-connections`, `velocity-forwarding`, `velocity-secret`, `login-throttle`, `accepts-transfers` | Ingenting: de er forbi innloggingen |
+| `max-players` | Ingen som er pålogget, blir sendt bort |
+| `white-list`, `enforce-whitelist` | Ingen som er pålogget, blir sendt bort |
+| `gamemode`, `force-gamemode` | Ingenting: de gjelder når spillere kommer inn |
+| `enable-code-of-conduct` og tekstene til den | Ingenting: de gjelder når spillere kommer inn |
+| `server-ip`, `server-port` | De blir værende. Nye tilkoblinger går til den nye adressen og porten |
+| Serverens nøkkelpar, som lages ved hver oppstart | Hver tilkobling beholder krypteringen den satte opp |
+| Brand-navnet, som navngir versjonen | Det vises på debug-skjermen til spillere som kommer inn senere, eller som konfigureres på nytt |
+
+**Konfigurert på nytt.** Det bare konfigurasjonen og en ny innlogging forteller en klient. Hver spiller blir bedt tilbake til konfigurasjonen, går gjennom den på nytt på samme tilkobling med det den nye prosessen forteller klientene, og logger så inn igjen: en kort lasteskjerm, ingen frakobling, og ingen får beskjed om at noen forlot spillet eller kom inn. Spillerne kommer tilbake på samme sted, med samme inventar og på samme kjøretøy, ut fra det den gamle serveren lagret da den frøs. Skjermen de hadde åpen, ble lukket, som ved enhver hot restart.
+
+| Hva som er endret |
+| --- |
+| `hardcore` |
+| Dimensjonene, for eksempel med en datapack som legger til eller fjerner en |
+| Registrene, for eksempel med en datapack som endrer en malerivariant, et biom eller en dimensjonstype, eller en ny versjon med andre registre |
+| Feature flags som er slått på, for eksempel med en feature pack |
+| `level-name`, en annen verden |
+| Noe den gamle versjonen fortalte klientene, som denne versjonen ikke kjenner til |
+
+`level-seed`, `level-type`, `generator-settings`, `generate-structures`, `initial-enabled-packs` og `initial-disabled-packs` brukes bare når en verden lages, så de endrer ingenting for en verden som allerede finnes. `use-native-transport` og `enable-jmx-monitoring` gjør ingenting i Calcite.
+
+Spillere blir bare sendt bort når den nye prosessen ikke kan ta over tilkoblingene deres i det hele tatt: klientene bruker en protokoll den ikke kan (en ny spillversjon), den kan ikke lese formatet på overleveringen, `restart transfer` ba om det, serveren kjører på Windows, eller den tar opp inndataene sine (`record-inputs`). Konsollen sier hvilken av grunnene det er, i linjene om omstarten, og spillerne sendes tilbake med overføring, eller får beskjed om å koble til igjen der `accepts-transfers` er av (se under).
+
+### Holderen {#the-holder}
+
+Med `crash-guard` på, som er standard på Linux og macOS, er supervisoren (se [Ny oppstart etter et krasj](#starting-again-after-a-crash)) holderen fra starten av: den sender signalene videre, rydder opp etter prosesser som avslutter, og avslutter sammen med den siste serveren, så ingenting av det som følger, trengs.
+
+Med `crash-guard=false` kan ikke den gamle serveren ved den første hot restarten bare avslutte hvis noe venter på prosessen dens: PID 1 i en container, en systemd-tjeneste eller et skall som kjører den i en terminal. Derfor erstatter den seg selv med en liten prosess med samme PID, som:
+
+- sender SIGTERM, SIGINT, SIGHUP og SIGUSR2 videre til den gjeldende serveren, så `docker stop`, `systemctl stop` og Ctrl+C stopper den som før, og SIGUSR2 starter den på nytt;
+- også sender videre et stoppsignal som kommer mens en omstart holder på med overleveringen: et signal den gamle serveren fikk først, går til den nye sammen med overleveringen, og et som kommer idet holderen tar over plassen, venter på holderen;
+- rydder opp etter prosesser som avslutter, slik PID 1 må;
+- avslutter når den siste serveren gjør det, med samme status som den serveren avsluttet med.
+
+Den bruker rundt 6 MB, åpner ingen logg og skriver ingenting. Senere omstarter gjenbruker den, så det finnes aldri mer enn én. Hvis holderen blir drept, ser serveren at kanalen dens lukkes, og stopper på en ryddig måte.
+
+### Docker {#docker}
+
+Det trengs ikke noe ekstra for en container der Calcite er PID 1, med `restart: unless-stopped`:
+
+- holderen holder PID 1 i live gjennom omstartene, og `docker stop` når serveren gjennom den;
+- en omstart skriver ingenting som en vanlig oppstart ikke skriver, og ingenting utenfor servermappen, så et skrivebeskyttet rotfilsystem fungerer;
+- med programfilen på et volum, for eksempel `restart-binary=/data/calcite`, kopierer du den nye versjonen dit og kjører `docker kill --signal USR2 calcite`;
+- gi `docker stop` tid til å lagre, som før: `--stop-timeout 60`.
+
+### Sikkerhet {#security}
+
+Kontrollkanalen er et socketpar, ikke en fil eller en navngitt socket, så ingen annen prosess kan koble seg til den. Overleveringen, med tilkoblingsnøklene, havner aldri på disken, og ingen nøkkel, chiffertilstand eller chatnøkkel blir noen gang logget. Klientsocketene er bare åpne i den gamle serveren og den nye prosessen. Holderen beholder bare sin egen kanal. `restart into` kjører programmet på den stien som serverens bruker, og derfor kan bare konsollen bruke den, og RCON bare med `restart-into-from-rcon=true`. Stier gjøres absolutte ut fra servermappen før de sjekkes, så filen som sjekkes, er den samme som startes.
+
+### Hva en hot restart ikke tar med seg {#what-a-hot-restart-doesnt-carry-over}
+
+- Åpne beholdere lukkes, som ved enhver frakobling. Innholdet lagres.
+- Ting vanilla ikke lagrer, tilbakestilles slik de ville blitt ved stopp og start: et item som er i bruk, for eksempel en bue som spennes eller mat som spises, og `/tick freeze`. Klientene får vite tick-raten til den nye prosessen, og at den ikke er frosset.
+- Andre entiteter enn spillerne får nye ID-er, siden verden lastes inn på nytt, så de sendes til klientene igjen. De kan hoppe tilbake til den nøyaktige posisjonen sin.
+- Tilkoblinger som fortsatt holder på å logge inn eller konfigureres, får beskjed om å koble til igjen.
+
+## Omstart med overføring {#restarting-by-transfer}
+
+Når en omstart ikke kan gi spillernes tilkoblinger videre til den nye prosessen, sender Calcite hver spiller tilbake til serveren med overføringspakken fra vanilla i stedet for å koble dem fra. Det skjer når den nye versjonen ved en hot restart ikke kan lese tilstanden til den gamle eller snakke protokollen til klientene, med `restart transfer`, på Windows og mens inndata tas opp. Alt annet som er endret, tas i bruk for spillerne som blir med videre (se over). En ny prosess som mislykkes eller ikke kan starte, fører ikke til overføring: den gamle serveren tar tilbake spillerne sine og kjører videre. Ved en hot restart sender den gamle serveren spillerne videre først når den nye prosessen har kjørt i 3 sekunder. Mislykkes den før det, har den gamle serveren dem fortsatt. Spillerne ser skjermen «Connecting to the server» et øyeblikk og kommer tilbake der de var. De ser ikke «joined the game» eller «left the game», og det gjør ingen andre heller.
+
+Hva som skjer:
+
+1. Skjermen hver spiller har åpen, lukkes som om spilleren hadde lukket den selv, så det som lå på musepekeren eller i crafting-rutenettet, går tilbake til inventaret. Spillere som sover, blir vekket.
+2. Verden lagres: av hot restarten før den starter den nye prosessen, eller av selve omstarten når det ikke er noen ny prosess.
+3. Hver spiller i verden, eller som fortsatt konfigureres, får en `calcite:restart`-cookie og deretter en overføring til verten og porten spilleren koblet til, eller til `restart-transfer-address` hvis den er satt. Serveren holder hver tilkobling åpen til klienten har lest overføringen og lukket den, i opptil 5 sekunder, og leser og kaster det klienten sender i mellomtiden. En tilkobling som lukkes med uleste inndata, ville blitt nullstilt, og da kan overføringen gå tapt før klienten leser den.
+4. Spillerne kobler til igjen og blir autentisert som vanlig. Innloggingen ber så om cookien. Med en gyldig cookie kommer spilleren stille inn, på samme sted og med samme blikkretning som før, tilbake på det spilleren red på.
+
+Hva det krever:
+
+- `accepts-transfers=true` i server.properties. Er den av, ville serveren avvist spillere som kommer tilbake med overføring, så hver spiller får i stedet beskjed om å koble til igjen, med teksten fra `restart-rejoin-message`.
+- Noe må allerede ta imot tilkoblinger på den adressen når overføringen sendes. En vanilla-klient kobler til én gang, umiddelbart, og viser «Failed to connect to the server» hvis ingenting svarer. Ved en hot restart har den nye prosessen allerede lyttesocketen da. En omstart uten ny prosess, for eksempel en der den nye prosessen ikke kunne startes, overfører bare spillere når `restart-transfer-address` peker på en server som svarer. Ellers stopper den serveren med meldingen over, og det som kjører Calcite, starter den igjen: `restart: unless-stopped` i Docker, eller en systemd-enhet med `Restart=always`.
+
+Hvem som får meldingen i stedet for en overføring:
+
+- spillere som fortsatt holder på å logge inn, fordi innloggingsprotokollen ikke har noen overføringspakke;
+- alle, når `accepts-transfers` er av;
+- alle, bak en Velocity-proxy (`velocity-forwarding=true`), fordi en overføring ville ført dem utenom proxyen.
+
+### restart-transfer-address {#restart-transfer-address}
+
+`restart-transfer-address` i calcite.properties er dit spillerne sendes i stedet for adressen de koblet til, som `host` eller `host:port`. Porten er 25565 som standard, og en IPv6-adresse skrives i hakeparenteser: `[2001:db8::1]:25565`. Sett den når serveren kommer tilbake et annet sted, eller når adressen spillerne skriver inn, ikke er en serveren kan sende dem tilbake til. Før en omstart uten ny prosess sender noen dit, slutter den å lytte og sjekker så at adressen tar imot en tilkobling. En adresse som peker tilbake på denne serveren, stryker dermed på sjekken i stedet for å svare for en server som holder på å stoppe.
+
+Serveren på den adressen trenger den samme `calcite-restart.secret` for å slippe spillerne stille inn. Uten den kommer de inn som alle andre. Hold klokkene på de to maskinene innenfor noen få sekunder av hverandre.
+
+### Cookien og hemmeligheten {#the-cookie-and-the-secret}
+
+Cookien inneholder et token med:
+
+- spillerens UUID;
+- når det ble laget, og når det utløper (60 sekunder senere);
+- en tilfeldig nonce;
+- hvor spilleren var: dimensjon, posisjon, blikkretning og UUID-en til det spilleren satt på.
+
+Det signeres med HMAC-SHA256 med en hemmelighet på 32 byte i `calcite-restart.secret` i servermappen. Filen lages første gang en omstart trenger den, kan bare leses av serverens bruker (modus 0600), og beholdes fra da av. Calcite bruker ikke en hemmelighetsfil som andre brukere kan lese, og sier fra om det i loggen. Sletter du filen, lager neste omstart en ny. Verken hemmeligheten eller noe token skrives noen gang til loggen. Med `record-inputs` på inneholder inndataopptaket tokenene som ble sendt, slik det allerede inneholder serverens private nøkkel, så hold det like privat som hemmeligheten.
+
+En innlogging ber bare om cookien når spilleren kom med overføring og serveren har en hemmelighet. En cookie avvises hvis:
+
+- signaturen ikke stemmer;
+- den har utløpt, eller sier at den ble laget mer enn 5 sekunder fram i tid;
+- den ble laget for en annen spiller;
+- den er brukt før (hvert token virker én gang, og en hot restart tar med seg de brukte);
+- den ikke er et token i det hele tatt.
+
+Når en cookie avvises, sier loggen hvorfor, og spilleren kommer inn som alle andre. Cookien erstatter aldri autentisering: i online-modus blir hver spiller fortsatt sjekket mot sesjonsserveren til Mojang, og UUID-en i cookien må stemme med den autentiserte profilen. Den avgjør bare om spilleren kommer stille inn, og hvor en spiller havner hvis de lagrede dataene ikke har noe sted. Inventaret og alt annet kommer fra de lagrede dataene til spilleren.
+
+## Etter et krasj {#after-a-crash}
+
+### Hva et krasj koster en spiller {#what-a-crash-costs-a-player}
+
+Med innstillingene slik Calcite leveres, på Linux eller macOS, skjer dette med en spiller som er i verdenen når serveren krasjer:
+
+1. Spilleren ser «Reconfiguring»-skjermen i spillet. Tilkoblingen forblir åpen fordi [supervisoren](#the-supervisor-holds-the-connections) holder på den, og chatten blir værende.
+2. Omtrent ett sekund senere er spilleren tilbake i verdenen, der serveren hadde vedkommende et øyeblikk før krasjet.
+3. Høyst et kvart sekund av det spilleren gjorde, går tapt, og ingen items kommer tilbake to ganger eller forsvinner.
+
+Ingen trenger å koble til på nytt, starte serveren igjen eller reparere verdenen. Krasjrapporten ligger i `crash-reports/`, og det som krasjet serveren, holdes utenfor verdenen til en operatør slipper det inn igjen.
+
+Målt med `src/rig/crash_guard.calx --shipped`: Tre spillere plasserer blokker, går rundt, fyller en kiste, gir et kjæledyr nytt navn og kaster items, og konsollen setter en poengsum og tiden. Serveren krasjer etter 22 til 31 sekunder, 10 ganger på hver måte. Den siste kolonnen er en kill -9 med supervisoren og journalen slått av, så serveren lagrer slik vanilla gjør. Det er 20 kjøringer, der siste lagring skjedde 20 til 35 sekunder før kill -9. Vanilla autolagrer hvert 5. minutt, så den kan miste opptil så mye. Median / verste, i sekunder:
+
+| | Panic i servertråden | Panic i ticken til en mob | kill -9 av serveren | kill -9, som i vanilla |
+| --- | --- | --- | --- | --- |
+| Tilbake i spillet | 0,93 / 1,54 | 1,02 / 1,76 | 0,64 / 0,93 | Frakoblet |
+| Serveren kjører igjen | 0,55 / 0,95 | 0,63 / 1,12 | 0,26 / 0,45 | Når noe starter den |
+| Lengst uten en pakke | 0,41 / 0,61 | 0,55 / 0,81 | 0,45 / 0,75 | |
+| **Rullet tilbake** | | | | |
+| Plasserte blokker | 0,0 / 0,2 | 0,1 / 0,2 | 0,0 / 0,1 | 7,5 / 9,4 |
+| En kiste en spiller fyller | 0,0 / 0,2 | 0,0 / 0,2 | 0,0 / 0,0 | 6,5 / 9,7 |
+| En spillers posisjon | 0,1 / 0,2 | 0,2 / 0,2 | 0,2 / 0,3 | 28,2 / 34,6 |
+| En spillers inventar | 0,0 / 0,2 | 0,0 / 0,2 | 0,0 / 0,0 | 27,7 / 34,2 |
+| Navnet på et kjæledyr | 0,0 / 0,0 | 0,0 / 0,1 | 0,0 / 0,0 | 27,5 / 34,0 |
+| Kastede items | 0,0 / 0,0 | 0,0 / 0,0 | 0,0 / 0,0 | 27,3 / 33,8 |
+| En poengsum | 0,0 / 0,0 | 0,0 / 0,0 | 0,0 / 0,1 | 28,1 / 34,6 |
+| Tiden | 0,0 / 0,0 | 0,0 / 0,0 | 0,0 / 0,0 | 25,7 / 32,2 |
+| Items duplisert eller tapt | Ingen | Ingen | Ingen | 15 til 25 av 36 duplisert |
+
+En rollback regnes fra da spilleren så at handlingen virket (blokken dukket opp, plassen i kisten ble fylt, kjæledyret fikk nytt navn, konsollen svarte) og fram til krasjet. En handling som fortsatt var på vei til serveren da den krasjet, ble aldri vist, så den telles ikke. I alle kjøringene holdt alle tre spillerne seg tilkoblet, `calcite --check-world` fant ingen feil, og det ble skrevet en krasjrapport. I kjøringene med moben hentet journalen moben tilbake, og den nye serveren fjernet den da den lastet inn.
+
+Hva hver del gjør, og hvordan du slår den av i calcite.properties:
+
+| Del | Hva den gjør | Slått av |
+| --- | --- | --- |
+| [Supervisor](#starting-again-after-a-crash) | Starter serveren på nytt etter et krasj, og skriver rapporten ved en kill eller et heng | `crash-guard=false`: Et krasj avslutter prosessen, slik det gjør i vanilla, og delene nedenfor som trenger supervisoren, forsvinner også |
+| [Holde på spillerne](#players-through-a-crash) | Holder på tilkoblingen til hver spiller gjennom krasjet | `crash-keep-players=false`: Alle kobles fra og kobler til igjen når serveren er oppe |
+| [Rescue-journal](#the-rescue-journal) | Tar vare på det siste kvarte sekundet med spilling | `rescue-journal=false`: Et krasj mister like mye som i vanilla |
+| [Hengvakt](#hangs) | Dreper en server som har sluttet å ticke, og starter den på nytt | `crash-hang-seconds=0` |
+| [Krasjløkkevakt](#crash-loops) | Lar serveren stå stoppet etter 3 krasj på 10 minutter | Kan ikke slås av. `crash-loop-limit=100` er det nærmeste du kommer |
+| [Karantene](#the-crash-report-and-the-quarantine) | Holder det som krasjet serveren, utenfor verdenen | Ingen innstilling. `quarantine release <id>` slipper én ting inn igjen |
+| Meldinger | Forteller spillerne at de står på vent, og hvorfor de er tilbake | Av som standard. `crash-messages=true` slår dem på |
+
+Forskjellen fra vanilla:
+
+| | Vanilla | Calcite |
+| --- | --- | --- |
+| Etter et krasj | Prosessen avsluttes. Noe annet må starte den igjen | Supervisoren starter den igjen på omtrent ett sekund |
+| Spillere | Frakoblet. De kobler til igjen når serveren er oppe | Holdt på vent, og tilbake i spillet etter omtrent ett sekund |
+| Tapt ved kill -9 eller når OOM-killeren (out-of-memory killer) slår til | Blokker: omtrent 10 sekunder. Alt annet siden siste autolagring, opptil 5 minutter | Omtrent et kvart sekund |
+| Tapt ved en exception i servertråden | Ingenting: Vanilla lagrer verdenen etter exceptionen, i den tilstanden exceptionen etterlot den i | Omtrent et kvart sekund. Ingenting lagres fra verdenen som den krasjede tråden holdt på å endre |
+| Items flyttet inn i en kiste før en kill -9 | Kommer tilbake begge steder | Der de var, én gang |
+| Det som krasjet den | Lastes inn igjen ved neste oppstart og krasjer den ofte på nytt | Satt i karantene |
+
+### Rescue-journalen {#the-rescue-journal}
+
+Calcite fører en rescue-journal, så et krasj bare koster en brøkdel av et sekund med spilling i stedet for alt siden siste autolagring, og items kommer aldri tilbake to steder eller forsvinner helt. Dette er en bevisst forbedring i forhold til vanilla.
+
+Hvert kvarte sekund, på slutten av en tick, skriver serveren det som er endret, til `rescue/<level-name>/` i servermappen, ved siden av verdenen og ikke inni den. Alt skrives slik akkurat den ene ticken etterlot det:
+
+- spillere: posisjon, inventar, enderkiste, XP, effekter og det de rir på, med fremskritt og statistikk hvert 30. sekund.
+- `level.dat` og de lagrede dataene som er endret: poeng, kart, kommandolagring, raid, world border, tiden og resten.
+- hver chunk som er endret under spillingen: blokker som er plassert eller ødelagt, og kister og andre blokkentiteter som er endret.
+- entitetene rundt hver spiller, de som har flyttet fra én chunk til en annen, og alle innlastede entiteter hvert 10. sekund.
+
+Hver skriving er én batch med sjekksum, synkronisert til disken. Siden en spiller og kisten spilleren la items i, eller itemene spilleren kastet, ligger i samme batch, kommer de tilbake sammen etter et krasj. Hver vanlig lagring av en spiller eller av verdensdataene går inn i journalen før den når filen sin, og entitetslagringene for hver dimensjon logges først i en egen journal, så journalen er aldri eldre enn verdenen. Selve verdensmappen skrives nøyaktig slik vanilla skriver den. Et rent stopp fjerner journalen, og det gjør også en hot restart når lagringen dens er på disken.
+
+Ved neste oppstart, før verdenen leses, legger serveren journalen tilbake i verdenen hvis hver batch i den kan leses uten feil: Sjekksummene stemmer, hver fil og chunk kan tolkes, hver spillerfil tilhører riktig spiller, hver chunk ligger der den sier at den ligger, dataversjonen er denne serverens, og `level.dat` i verdenen er en som journalen har sett, slik at en verden som er gjenopprettet fra en sikkerhetskopi, ikke blir overskrevet. En siste batch som ble kuttet av i krasjet, blir utelatt. Hvis én av sjekkene ikke går gjennom, flyttes hele journalen til `rescue/<level-name>/refused-<time>/`, en feil logges, og serveren starter fra verdenen slik den sist ble lagret. Filer og regionfiler som journalen erstatter, kopieres først til `rescue/<level-name>/applied-<time>/replaced/`, og de 3 siste journalene som er lagt inn, beholdes. Chunker kommer tilbake uten lys, og lyset regnes ut på nytt når de lastes inn. Loggen sier hva som kom tilbake:
+
+```
+Recovered from an unclean stop with the rescue journal: 3 players, level.dat, 7 saved data files, 3 advancements and stats files, 9 chunks and 105 entity chunks, as of tick 800, 3 of the chunks put back from a save after the last batch. What they replaced is in ./rescue/world/applied-2026-12-05_16-19-52/replaced
+```
+
+En chunk som ble lagret etter den siste batchen, settes tilbake til den batchen, så den stemmer med spillerne. Når [supervisoren](#starting-again-after-a-crash) starter serveren på nytt, nevner linjen også krasjrapporten.
+
+| Innstilling (calcite.properties) | Standard | Hva den gjør |
+| --- | --- | --- |
+| `rescue-journal` | `true` | `false` slår av journalen, og et krasj mister like mye som i vanilla |
+| `rescue-interval-ticks` | 5 | Antall tick mellom hver gang journalen skriver, fra 1 til 1 200. 5 er et kvart sekund |
+| `rescue-journal-max-mb` | 256 | Hvor stor journalen kan bli i MiB før den pakkes sammen til siste kopi av hver fil og chunk, fra 16 til 65 536 |
+
+Hva det koster, målt med 20 boter som går rundt og noen chunker som endres hvert sekund: Med standardverdien på et kvart sekund skrives omtrent 110 KiB/s, med 3,5 synkroniseringer i sekundet. Med ett sekund (`rescue-interval-ticks=20`) blir det omtrent 45 KiB/s og 1 synkronisering. Hver skriving tar omtrent ett millisekund av serverens tick med standardverdien og 20 spillere, og omtrent 5 med ett sekund, siden den da har mer å skrive. Chunker lagres i verdenen når vanilla lagrer dem, og hver av dem skrives til disken først når journalens neste skriving er det, høyst et kvart sekund senere, så verdenen er aldri foran journalen.
+
+### Hva som går tapt i et krasj {#what-a-crash-loses}
+
+| Hva | Tapt i et krasj, høyst |
+| --- | --- |
+| Spillere: posisjon, inventar, enderkiste, XP, effekter | omtrent et kvart sekund |
+| Fremskritt og statistikk | 30 sekunder |
+| `level.dat` og lagrede data | omtrent et kvart sekund |
+| Blokker og blokkentiteter som er endret under spillingen, også innholdet i kister | omtrent et kvart sekund |
+| Entiteter nær en spiller, eller som har flyttet mellom chunker: kjæledyr, kastede items, item frames, gruvevogner | omtrent et kvart sekund |
+| Posisjon og tilstand for andre entiteter, for eksempel en mob som vandrer rundt inni chunken sin | 10 sekunder |
+
+Med `rescue-journal=false` mister et krasj like mye som i vanilla: omtrent 10 sekunder med blokker, og alt annet siden siste autolagring (opptil 5 minutter). Items som er flyttet inn i en kiste de siste minuttene, kommer tilbake begge steder. De målte tallene, med og uten journalen, står i [Hva et krasj koster en spiller](#what-a-crash-costs-a-player).
+
+### Krasjrapporten og karantenen {#the-crash-report-and-the-quarantine}
+
+Når serveren får en panic, eller krasjer på et signal som SIGSEGV eller SIGABRT, kjører en egen tråd før serveren avslutter:
+
+1. Tråden skriver `crash-reports/crash-<time>-server.txt` i vanillas format og logger `This crash report has been saved to: <path>`. Beskrivelsen og kategorien sier hva serveren holdt på med: «Ticking entity» med entitetens UUID og posisjon, «Ticking block entity» med posisjonen, «Executing command block», en blokk-tick, væske-tick eller random tick, en funksjon, eller en kommando og hvem som kjørte den, sammen med hvilken dimensjon det gjaldt. Exceptionen er meldingen fra panicen og Calx-stack-tracen som Javas `at`-linjer.
+2. Tråden lar lagringstrådene gjøre ferdig det serveren allerede har gitt dem (spillere, `level.dat`, lagrede data, chunker, entiteter, interessepunkter), i opptil 7 sekunder. Ingenting lagres fra verdenen som den krasjede tråden holdt på å endre, siden den kan være halvveis endret. Vanilla lagrer hele verdenen etter et krasj. Det gjør ikke Calcite, med vilje.
+3. Tråden setter det rapporten peker ut, i karantene, og serveren avslutter med status 101.
+
+Vanilla laster inn igjen det som krasjet den, ved neste oppstart, og krasjer på nytt. Calcite holder det ute:
+
+| Hva som krasjet | Ved neste oppstart |
+| --- | --- |
+| En entitet | Lastes ikke inn. Dataene lagres i `debug/quarantine/entity-<uuid>.nbt`, og fjerningen logges |
+| En blokkentitet | Lastes inn, men tickes ikke |
+| En blokk-tick, væske-tick eller random tick | Forkastes på det stedet |
+| En kommandoblokk | Kjører ikke |
+| En funksjon | Kjører ikke |
+
+Listen er `calcite-quarantine.json`, ved siden av `server.properties`. Den beholdes gjennom omstarter og nye versjoner til en oppføring blir sluppet fri:
+
+- `quarantine list` viser listen, med nummeret til hver oppføring.
+- `quarantine release <id>` fjerner en oppføring. En entitet som slippes fri, settes tilbake fra de lagrede dataene sine når chunken den er i, er lastet inn (`forceload add`, eller en spiller i nærheten).
+
+Begge krever tillatelsesnivå 4, akkurat som `stop`. En kommando som en spiller eller konsollen skrev inn, settes ikke i karantene. Rapporten sier hvem som kjørte den.
+
+En kill -9, OOM-killeren eller et krasj før verdenen begynner å laste inn, kjører ikke denne tråden. En server som startes med `--after-crash <report>`, slik en supervisor starter den, setter det som `while:`-linjene i rapporten peker ut, i karantene.
+
+### Sjekk verdensfilene {#checking-the-worlds-files}
+
+```
+calcite --check-world <folder>
+```
+
+leser hver fil i verdenen i `<folder>`, mappen som inneholder `level.dat`, og skriver ut en linje for hver fil som ikke kan leses, og til slutt et sammendrag. Kommandoen avslutter med status 1 hvis en fil ikke kunne leses, og 0 hvis alle kunne det. Den sjekker:
+
+- region-, entitets- og POI-filer: filhodet, hvor hver chunk ligger, at ikke to chunker deler plass, og at hver chunk kan leses og er den chunken plasseringen sier.
+- `level.dat`, spillerdata og lagrede data, også `.dat_old`-kopier.
+- filer med fremskritt og statistikk.
+
+Den endrer ingenting og låser ikke verdenen. Kjør den mens serveren er stoppet: En fil som serveren skriver akkurat da, kan se ut som den mangler. Midlertidige filer som en lagring har latt ligge igjen (`*.tmp`), telles, men regnes ikke som problemer.
+
+## Ny oppstart etter et krasj {#starting-again-after-a-crash}
+
+Vanilla avslutter når den krasjer, og det som startet den, må starte den igjen. Calcite starter seg selv på nytt. Med `crash-guard=true`, som er standard på Linux og macOS, er prosessen du starter, en supervisor: Den kjører serveren som en egen prosess og starter den på nytt etter et krasj. Supervisoren beholder prosess-ID-en sin hele tiden, så PID 1 i en container, en systemd-tjeneste eller en terminal fortsetter å vente på den, og den er [holderen](#the-holder) ved hot restart.
+
+- **Signaler** går gjennom den: SIGTERM, SIGINT og SIGHUP stopper serveren, SIGUSR2 starter den på nytt, og supervisoren avslutter med samme status som serveren stoppet med.
+- **Konsollen** er serverens, som før. Supervisoren sender serverens standard error videre til sin egen og tar vare på de siste 256 KB av den.
+- **`--pidFile`** får supervisorens prosess-ID, siden det er den som blir værende.
+
+### Når serveren krasjer {#when-the-server-crashes}
+
+Et krasj er når serveren avslutter uten `stop` eller et stoppsignal: en panic, en abort, en kill -9, OOM-killeren eller [hengvakten](#hangs). Supervisoren gjør da dette:
+
+1. Den skriver en krasjrapport i vanillas format til `crash-reports/crash-<time>-server.txt` og logger `This crash report has been saved to: <path>`. Ved en panic inneholder rapporten meldingen fra panicen og Calx-stack-tracen som Javas `at`-linjer, både i exceptionen og i `-- Head --`-delen. Ved et signal står det hvilket, sammen med de siste 20 linjene serveren skrev til standard error. Begge har detaljene serveren sist sendte, hvert 5. sekund: antall spillere, datapacks, feature flags og seed. En rapport som serveren skrev selv, brukes som den er: Serverens egen krasjhåndterer skriver en ved en panic eller et krasj på et signal den fanger opp ([Krasjrapporten og karantenen](#the-crash-report-and-the-quarantine)), og watchdogen skriver en for `max-tick-time`.
+2. Den logger `**** The server crashed (<how>). The crash report is at <path>`, med hvor mange krasj det nå er blitt.
+3. Den starter serveren på nytt. Den nye serveren logger at den ble startet etter et krasj, og hvor rapporten ligger.
+
+Spillerne forblir tilkoblet gjennom dette. Se [Spillere gjennom et krasj](#players-through-a-crash). Med `crash-keep-players=false` kobles de fra og kan koble til igjen så snart serveren er oppe, og med `crash-messages=true` får hver spiller som kommer inn i løpet av de 2 første minuttene etter omstarten, `crash-message-back` i chatten. Et krasj mens serveren holder på å stoppe, blir ikke fulgt av en ny oppstart. Da skriver supervisoren rapporten og avslutter med status 1.
+
+Den nye serveren legger tilbake det [rescue-journalen](#the-rescue-journal) tok vare på, før den leser verdenen, så bare en brøkdel av et sekund med spilling går tapt.
+
+### Panics som ikke krasjer serveren {#panics-that-dont-crash-it}
+
+Noen panics stopper bare den ene tingen de skjedde i, og serveren fortsetter. Det gjelder der koden som fikk panic, ikke kan ha endret noe annet:
+
+| Hvor | Hva som skjer |
+| --- | --- |
+| Lesing av en chunk fra regionfilen | Chunkens bytes kopieres til `debug/quarantine/<dimension>/<x>.<z>.chunk` og blir liggende i regionfilen. Det genereres en ny chunk i stedet, men den lagres aldri over den gamle mens serveren kjører. Vanilla lagrer den genererte chunken over en chunk den ikke kan lese. |
+| Koding av en chunk før lagring | Den lagres ikke denne gangen, men ved neste lagring |
+| Generering av en chunk | Små jobber prøves én gang til. Ellers blir chunkene jobben hadde, til luft og lagres ikke, så neste oppstart genererer dem på nytt |
+| Lesing av en pakke fra en spiller | Spilleren kobles fra med `Internal Exception` |
+| Koding av pakker til en spiller | Tilkoblingen til spilleren lukkes |
+| Tolking av en kommando | Avsenderen får «An unexpected error occurred while trying to execute that command» |
+| Lysberegning for chunker | Lysberegningen for dimensjonen starter på nytt og lyser opp alle innlastede chunker på nytt. Fram til da beholder chunkene lyset de hadde. Chunker som lagres i mellomtiden, lagres uten lys og får lys igjen neste gang de lastes inn. |
+
+Hver av dem skriver en rapport til `crash-reports/contained-<time>-<where>.txt`, eller til `debug/` for en chunk, og logger hvor den ligger. Mer enn 20 av dem på ett minutt på samme sted regnes som et krasj, eller mer enn 3 i lysberegningen. En panic noe annet sted er et krasj.
+
+### Supervisoren holder tilkoblingene {#the-supervisor-holds-the-connections}
+
+Med `crash-keep-players=true`, som er standard, holder supervisoren også serverens port og tilkoblingen til hver spiller. Den tar imot hver tilkobling og sender den videre til serveren over en privat, lokal socket, og sender serverens bytes tilbake. Serveren står fortsatt for kryptering og komprimering. Supervisoren leser en kopi av det hver klient sender, som er lite, så den vet hvor hver pakke slutter og hvor langt krypteringen har kommet i begge retninger. Den dekrypterer aldri det serveren sender. RCON, query-porten og administrasjonsserveren hører fortsatt til serveren selv.
+
+Det koster lite. Med 8 spillere som gikk rundt med render distance 10, brukte supervisoren omtrent 0,12 % av en kjerne per spiller, og en ping fra serverlisten tok 13 til 17 µs lenger.
+
+Hot restart går også gjennom supervisoren: Den gamle serveren gir den nye de lokale tilkoblingene sine, slik den tidligere ga fra seg sockets. Hvis en klient slutter å lese under en hot restart, venter det serveren sender til den, i supervisoren i stedet for i serveren. Hvis den nye prosessen ikke tar imot overleveringen, sendes spillerne tilbake gjennom supervisorens port med overføring, eller de får beskjed om å koble til igjen.
+
+`crash-keep-players=false` lar serveren lytte på porten selv, og et krasj kobler fra alle. Innstillingen er også slått av mens serveren tar opp inndataene sine (`record-inputs`), og overalt der `crash-guard` er slått av.
+
+### Spillere gjennom et krasj {#players-through-a-crash}
+
+Siden supervisoren holder tilkoblingene, tar ikke et krasj med seg tilkoblingen til noen. Dette klarer ikke vanilla. Der kobler et krasj fra alle. Når serveren krasjer, gjør supervisoren dette:
+
+1. Den ber hver spiller som er i spillet, gå tilbake til konfigurasjon, slik en server gjør for å sende nye registre. Klienten viser «Reconfiguring»-skjermen, tømmer verdenen sin og beholder chatten. Hvis serveren skriver en core dump, settes spillerne på vent så snart dumpen starter, ikke etterpå.
+2. Den holder disse klientene i live med keep-alives mens den skriver rapporten og starter serveren på nytt, så lenge det tar.
+3. Når den nye serveren har ticket, gir supervisoren hver spiller over til den. Den nye serveren konfigurerer dem på nytt og logger dem inn fra de lagrede dataene deres, uten meldinger om at noen kom inn eller forlot spillet.
+
+Spillerne ser en lasteskjerm omtrent så lenge serveren bruker på å starte, og så er de tilbake i verdenen der serveren sist lagret dem. Med `crash-messages=true` ser de også `crash-message-held` over hotbaren mens de står på vent, og `crash-message-back` i chatten når de er tilbake. Målt med to spillere i en superflat-verden var de tilbake i spillet 0,8 sekunder etter en kill -9, 1,3 sekunder etter en panic og 2,2 sekunder etter en abort. Et heng tar lengre tid, fordi SIGQUIT fra hengvakten får systemet til å skrive en core dump først: 23 til 53 sekunder her, på en travel maskin, med en keep-alive hvert 10. sekund i mellomtiden.
+
+Noen tilkoblinger kan ikke holdes, fordi klienten er midt i noe som ikke kan startes på nytt:
+
+| Tilkobling | Hva som skjer |
+| --- | --- |
+| I spillet | Holdt på vent, deretter logget inn igjen |
+| Logger inn eller konfigurerer, serveren har ikke svart ennå | Gis til den nye serveren som en ny tilkobling |
+| Logger inn eller konfigurerer, serveren har svart | Får `crash-message-rejoin` og lukkes. Spilleren kan koble til igjen med en gang |
+| Ping fra serverlisten | Besvares med den siste statusen serveren sendte, så lenge ingen server er oppe |
+| Kobler til mens ingen server er oppe | Venter på innloggingsskjermen i klienten til serveren er oppe |
+
+Hvis serveren krasjer `crash-loop-limit` ganger og blir stående stoppet, får alle som står på vent, `crash-loop-message` og kobles fra. Står en spiller på vent gjennom 3 krasj uten å komme tilbake i spillet, slipper supervisoren taket i spilleren.
+
+Et heng teller også som et krasj. Hengvakten dreper en server som henger, etter `crash-hang-seconds`, 25 som standard. Klientene har ikke hørt noe fra serveren på så lang tid, og de gir opp etter 30 sekunder, så hold verdien under 28.
+
+Hvis den nye prosessen i en hot restart dør etter at den har tatt over spillerne, holder supervisoren dem på samme måte, og den gamle serveren, som tar over igjen, konfigurerer dem på nytt og logger dem inn.
+
+
+### Krasjløkker {#crash-loops}
+
+Hvis serveren krasjer `crash-loop-limit` ganger innenfor `crash-loop-minutes`, 3 ganger på 10 minutter som standard, slutter supervisoren å starte den. Den fortsetter å kjøre i stedet for å avslutte, så en container eller en tjenestebehandler ikke starter den på nytt i en løkke. Supervisoren gjør da dette:
+
+- skriver `crash-reports/crash-loop-<time>.txt`, som lister opp rapportene.
+- lytter på serverens port, der serverlisten viser `crash-loop-message` og hver innlogging avvises med den meldingen. Som standard er det «The server crashed 3 times in 10 minutes and has stopped. The crash reports are in crash-reports/.» Dette kan ikke slås av, siden ingen kan koble til, men teksten kan endres.
+- starter serveren på nytt ved SIGUSR2 (`kill -USR2 <pid>`, `docker kill --signal USR2 <container>`), og nullstiller tellingen.
+- avslutter med status 1 ved SIGTERM, SIGINT eller SIGHUP.
+
+### Heng {#hangs}
+
+En server som ikke har ticket på `crash-hang-seconds`, 25 som standard, mens det er spillere i spillet, blir drept: først med SIGQUIT, så systemet kan ta vare på en core dump, og så med SIGKILL 2 sekunder senere. Rapporten har beskrivelsen «Watching Server», slik watchdogens har, og serveren startes på nytt som ved et hvilket som helst krasj. Klienter gir opp en server etter 30 sekunder uten svar. En hot restart sier fra til supervisoren at den kan ta opptil 150 sekunder, så en treg lagring ikke blir tatt for et heng. Uten spillere i spillet, eller med `crash-hang-seconds=0`, er det `max-tick-time` som tar seg av heng, slik som i vanilla.
+
+### Innstillinger {#settings}
+
+Disse står i calcite.properties og leses når serveren starter, og på nytt før hver oppstart etter et krasj:
+
+| Innstilling | Standard | Hva den gjør |
+| --- | --- | --- |
+| `crash-guard` | `true` | `false` kjører serveren i prosessen du starter, slik vanilla gjør, uten omstart etter et krasj. Leses bare når prosessen starter |
+| `crash-loop-limit` | 3 | Hvor mange krasj innenfor `crash-loop-minutes` som gjør at serveren ikke lenger startes på nytt, fra 1 til 100 |
+| `crash-loop-minutes` | 10 | Antall minutter krasjene telles over, fra 1 til 1 440 |
+| `crash-hang-seconds` | 25 | Hvor lenge serveren kan gå uten en tick mens spillere spiller, før den drepes og startes på nytt, fra 3 til 600. 0 slår det av |
+| `crash-messages` | `false` | Forteller hver spiller som kommer inn i løpet av de 2 første minuttene etter en omstart etter krasj eller heng, at serveren startet på nytt etter et krasj |
+| `crash-message-back` | `The server restarted after a crash.` | Det `crash-messages` forteller dem |
+| `crash-loop-message` | `The server crashed {count} times in {minutes} minutes and has stopped. The crash reports are in crash-reports/.` | Det serverlisten og innloggingen sier mens serveren står stoppet. `{count}` og `{minutes}` fylles inn |
+| `crash-keep-players` | `true` | Supervisoren holder porten og tilkoblingene til spillerne, og holder på spillerne gjennom et krasj ([se over](#players-through-a-crash)). Leses bare når prosessen starter |
+| `crash-message-held` | `Back in a moment` | Med `crash-messages`: det spillerne ser over hotbaren mens de står på vent gjennom et krasj |
+| `crash-message-rejoin` | `The server restarted. Join again.` | Det en spiller som fortsatt holdt på å koble til da serveren krasjet, får beskjed om. Vises alltid |
+
+### Docker og systemd {#docker-and-systemd}
+
+Behold `restart: unless-stopped` eller `Restart=on-failure`. Supervisoren håndterer krasj selv. Den avslutter bare når serveren stopper, med serverens status, eller med status 1 når den blir bedt om å stoppe mens den lar serveren stå stoppet. Gi `docker stop` tid til å lagre, som før: `--stop-timeout 60`.

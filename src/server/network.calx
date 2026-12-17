@@ -98546,7 +98546,7 @@ impl Network {
         return 1
     }
 
-    // `calcite language [auto|en|zh|ja|es|pt]` (CAL-1550): queries or sets the caller's language
+    // `calcite language [auto|en|zh|ja|es|pt|nb]` (CAL-1550): queries or sets the caller's language
     // (per-player override for players, or server-wide language for console/RCON).
     fn language_command(mut self, source: Source, choice: String?) -> i32 {
         if let Output.Player(slot) = source.output {
