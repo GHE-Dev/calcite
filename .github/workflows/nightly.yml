@@ -1,7 +1,9 @@
 # Nightly and maintenance builds of the Calcite server (CAL-230, CAL-475, CAL-1436, CAL-1507,
 # CAL-1511). Once a day the newest commit on main whose rig run passed is built in release for
-# Windows, Linux and macOS (x86-64 and ARM64) and published as an immutable dated prerelease
-# `nightly-YYYY-MM-DD`, with a categorized changelog since the previous nightly; dated nightlies
+# Windows, Linux and macOS (x86-64 and ARM64), plus Legacy x86-64-v2 builds for Windows and Linux
+# beside the Standard x86-64-v3 ones (CAL-2107), and published as an immutable dated prerelease
+# `nightly-YYYY-MM-DD`, with a numeric suffix if Minecraft changes that day, and a categorized
+# changelog since the previous nightly; dated nightlies
 # older than 30 days are pruned automatically. Maintenance branches such as `26.3` run in bugfix
 # support mode: no daily schedule, publishing `<branch>-YYYY-MM-DD` (never pruned) whenever a new
 # green fix lands or the workflow is dispatched for that branch. Each build includes `SHA256SUMS`
@@ -13,16 +15,17 @@ name: nightly
 
 on:
   # GitHub started each of the 20 scheduled runs from 2026-11-10 to 11-29 between 7 and 10.5
-  # hours after its 03:17 UTC, so main's daily build starts when a rig run passes: the first after
-  # 03:00 UTC builds, and the others that day find a nightly made since then (CAL-475). Maintenance
-  # branches (26.*) have no schedule and only build when a new green bugfix commit lands.
+  # hours after its 03:17 UTC, so main's daily build is dispatched by rig-deep.yml once Debug and
+  # Stack depth pass (passing branch + auto=true so the 03:00 UTC daily gate still applies).
+  # Legacy maintenance branches (such as 26.3) that still run Debug and Stack depth inline in
+  # rig.yml continue triggering directly via workflow_run on rig.
   workflow_run:
     workflows: [rig]
     types: [completed]
-    branches: [main, '26.*']
-  # For a day when no rig run passes on main after 03:00 UTC.
+    branches: ['26.*']
+  # Retry the daily release if no deep run triggered it or the first check was too early.
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3,9,15,21 * * *"
   workflow_dispatch:
     inputs:
       branch:
@@ -37,6 +40,14 @@ on:
         description: Release tag override (defaults to nightly-YYYY-MM-DD on main, <branch>-YYYY-MM-DD on 26.*)
         type: string
         default: ""
+      auto:
+        description: Internal flag set by rig-deep.yml so automatic main triggers still enforce the 03:00 UTC daily gate
+        type: boolean
+        default: false
+      deep_run_id:
+        description: Optional triggering rig-deep.yml run ID to wait for completion before scanning candidates
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -49,7 +60,7 @@ concurrency:
 
 jobs:
   pick:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.pick.outputs.build }}
@@ -72,23 +83,69 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           FORCE: ${{ inputs.force }}
+          AUTO: ${{ inputs.auto }}
+          DEEP_RUN_ID: ${{ inputs.deep_run_id || '' }}
           INPUT_BRANCH: ${{ inputs.branch }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           skip() {
+            if [ "$EVENT" = "schedule" ] && [ "${KIND:-}" = "nightly" ]; then
+              if [ -z "${latest_published:-}" ] || [ "$(( $(date -u +%s) - $(date -u -d "$latest_published" +%s) ))" -gt 86400 ]; then
+                echo "::error::$1 Last nightly publication: ${latest_published:-none}."
+                exit 1
+              fi
+            fi
             echo "::notice::$1"
             echo "build=false" >> "$GITHUB_OUTPUT"
             exit 0
           }
           if [ "$EVENT" = "workflow_run" ]; then
+            DIRECT_DEEP_RUN=""
+            DIRECT_DEEP_EVENT=""
+            wr_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WORKFLOW_RUN_ID/jobs?per_page=100" 2>/dev/null) || wr_jobs='{}'
+            wr_inline=$(jq -r 'if (.jobs | type) == "array" and (.jobs | any((.name | startswith("Debug (")) or (.name | startswith("Stack depth (")))) then "1" else "0" end' <<< "$wr_jobs" 2>/dev/null) || wr_inline="0"
+            if [ "$wr_inline" != "1" ]; then
+              skip "Split rig run $WORKFLOW_RUN_ID completed; rig-deep will trigger nightly once Debug and Stack depth pass."
+            fi
             BRANCH="$WORKFLOW_RUN_BRANCH"
           elif [ "$EVENT" = "workflow_dispatch" ]; then
             BRANCH="${INPUT_BRANCH:-$REF_NAME}"
+            DIRECT_DEEP_RUN=""
+            DIRECT_DEEP_EVENT=""
+            if [[ "$DEEP_RUN_ID" =~ ^[0-9]+$ ]]; then
+              dr_status=""
+              dr_conclusion=""
+              dr_event=""
+              for _ in $(seq 1 30); do
+                if dr_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEEP_RUN_ID" 2>/dev/null); then
+                  dr_status=$(jq -r '.status // ""' <<< "$dr_json" 2>/dev/null) || dr_status=""
+                  dr_conclusion=$(jq -r '.conclusion // ""' <<< "$dr_json" 2>/dev/null) || dr_conclusion=""
+                  dr_event=$(jq -r '.event // ""' <<< "$dr_json" 2>/dev/null) || dr_event=""
+                  if [ "$dr_status" = "completed" ]; then
+                    break
+                  fi
+                fi
+                sleep 3
+              done
+              if [ "$dr_status" != "completed" ]; then
+                echo "::error::Triggering rig-deep run $DEEP_RUN_ID did not complete within 90s (status=${dr_status:-unknown}); rerun nightly to recover."
+                exit 1
+              fi
+              if [ "$dr_conclusion" = "success" ] && [[ "$dr_event" =~ ^(workflow_run|workflow_dispatch)$ ]] &&
+                 [ "$(jq -r '.path' <<< "$dr_json")" = ".github/workflows/rig-deep.yml" ]; then
+                DIRECT_DEEP_RUN="$DEEP_RUN_ID"
+                DIRECT_DEEP_EVENT="$dr_event"
+              fi
+            fi
           else
             BRANCH="${REF_NAME:-main}"
+            DIRECT_DEEP_RUN=""
+            DIRECT_DEEP_EVENT=""
           fi
           if [ -z "$BRANCH" ]; then
             echo "::error::Could not determine target branch."
@@ -102,7 +159,7 @@ jobs:
           else
             KIND="custom"
           fi
-          releases_json=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" 2>/dev/null | jq -s 'add // []') || releases_json='[]'
+          releases_json=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add // []')
           tag_exists() {
             local t="$1"
             if jq -e --arg t "$t" '.[] | select(.tag_name == $t)' <<< "$releases_json" > /dev/null 2>&1; then
@@ -153,41 +210,212 @@ jobs:
             prev_rel="$latest_rel"
           fi
           prev_tag=$(jq -r 'if . == null then "" else .tag_name end' <<< "$prev_rel")
-          if [ "$KIND" = "nightly" ] && [ "$EVENT" != "workflow_dispatch" ]; then
+          daily=false
+          recent_nightly=false
+          if [ "$KIND" = "nightly" ] && { [ "$EVENT" != "workflow_dispatch" ] || [ "$AUTO" = "true" ]; }; then
+            daily=true
             start=$(date -u -d "$(date -u +%F) 03:00" +%s)
             if [ "$(date -u +%s)" -lt "$start" ]; then start=$((start - 86400)); fi
             if [ -n "$latest_published" ] && [ "$(date -u -d "$latest_published" +%s)" -ge "$start" ]; then
-              skip "A nightly ($latest_tag) was already made at $latest_published, since 03:00 UTC."
+              recent_nightly=true
             fi
-          fi
-          latest=$(gh run list -R "$GITHUB_REPOSITORY" --workflow rig.yml --branch "$BRANCH" --event push --status success --limit 1 --json databaseId,headSha --jq '.[0] // empty | "\(.databaseId) \(.headSha)"')
-          if [ -z "$latest" ]; then
-            skip "No commit on $BRANCH has a passing rig run, so there's nothing to build."
-          fi
-          run=${latest%% *}
-          sha=${latest##* }
-          # The release's tag is made on the commit built, which GitHub refused this workflow's
-          # token for 865b8b4, whose workflows weren't the branch's, as it guards workflow files,
-          # so a commit from before the branch's workflows last changed waits for a newer one.
-          workflows() { gh api "repos/$GITHUB_REPOSITORY/contents/.github?ref=$1" --jq '.[] | select(.name == "workflows") | .sha'; }
-          if [ "$(workflows "$sha")" != "$(workflows "$BRANCH")" ]; then
-            skip "${sha:0:7}, the newest commit with a passing rig run, has other workflows than $BRANCH, so it waits for a newer one to pass."
           fi
           tag_sha() {
             local t="$1"
-            if [ -z "$t" ]; then echo ""; return; fi
-            local obj_type obj_sha
-            obj_type=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$t" --jq '.object.type' 2>/dev/null) || obj_type=""
-            obj_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$t" --jq '.object.sha' 2>/dev/null) || obj_sha=""
-            if [ "$obj_type" = "tag" ] && [ -n "$obj_sha" ]; then
-              gh api "repos/$GITHUB_REPOSITORY/git/tags/$obj_sha" --jq '.object.sha' 2>/dev/null || echo ""
-            else
-              echo "$obj_sha"
-            fi
+            if [ -z "$t" ]; then return 0; fi
+            gh api "repos/$GITHUB_REPOSITORY/commits/$t" --jq .sha
           }
           current=$(tag_sha "$latest_tag")
-          if [ "$sha" = "$current" ] && [ "$FORCE" != "true" ]; then
-            skip "The newest release on $BRANCH ($latest_tag) is already ${sha:0:7}, the newest commit with a passing rig run."
+          minecraft_version() {
+            local ref="$1" ids_src minecraft=""
+            ids_src=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/src/protocol/ids.calx?ref=$ref" 2>/dev/null) || ids_src=""
+            if [ -n "$ids_src" ]; then
+              minecraft=$(awk '
+                /pub fn game_version[[:space:]]*\(/ { in_fn=1 }
+                in_fn && /return/ {
+                  if (match($0, /"[^"]+"/)) {
+                    print substr($0, RSTART+1, RLENGTH-2)
+                    exit
+                  }
+                }
+                in_fn && /\}/ { in_fn=0 }
+              ' <<< "$ids_src")
+            fi
+            if [ -z "$minecraft" ]; then
+              minecraft=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/oracle/versions.json?ref=$ref" 2>/dev/null | jq -r 'keys[0] // ""') || minecraft=""
+            fi
+            if [ -z "$minecraft" ]; then
+              echo "::error::Could not determine Minecraft version at $ref." >&2
+              return 1
+            fi
+            echo "$minecraft"
+          }
+          # Compare the workflows that produced the required checks, not unrelated workflows.
+          # The packaging jobs themselves use the workflow revision that started this run.
+          gate_workflows() {
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows?ref=$1" --jq '
+              map(select(.name == "rig.yml" or .name == "rig-deep.yml")) |
+              sort_by(.name) | map([.name, .sha]) | @json
+            '
+          }
+          workflow_ref="$BRANCH"
+          if [ "$KIND" = "nightly" ]; then workflow_ref="$WORKFLOW_SHA"; fi
+          release_workflows=$(gate_workflows "$workflow_ref")
+          # Filter out failed and cancelled runs at the API, so bursts of merges cannot hide a green run.
+          runs_json=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/rig.yml/runs?branch=$BRANCH&event=push&status=success&per_page=100" --jq '.workflow_runs[] | [.id, .head_sha, .created_at] | @tsv')
+          run=""
+          sha=""
+          plan_job=""
+          plan_log=""
+          while IFS=$'\t' read -r cand_run cand_sha cand_created; do
+            [ -n "$cand_run" ] || continue
+            if [ "$KIND" = "nightly" ] && [ -n "$current" ]; then
+              if [ "$cand_sha" = "$current" ]; then
+                if [ "$FORCE" != "true" ] && { [ "$daily" != "true" ] || [ "$recent_nightly" = "true" ]; }; then
+                  break
+                fi
+              else
+                order=$(gh api "repos/$GITHUB_REPOSITORY/compare/$current...$cand_sha?per_page=1" --jq .status)
+                [ "$order" = "behind" ] && break
+                [ "$order" = "ahead" ] || continue
+              fi
+            fi
+            cand_plan_log=""
+            if ! cand_jobs_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$cand_run/jobs?per_page=100"); then
+              continue
+            fi
+            cand_valid_jobs=$(jq -r 'if (.jobs | type) == "array" and (.jobs | length) > 0 and (.jobs | all(type == "object" and (.name | type) == "string" and (.id | type) == "number" and (.id > 0) and (.id == (.id | floor)))) then "1" else "0" end' <<< "$cand_jobs_json" 2>/dev/null) || continue
+            if [ "$cand_valid_jobs" != "1" ]; then
+              continue
+            fi
+            cand_gate_ok=$(jq -r '
+              (.jobs | map(select(.name == "Rig gate"))) as $gates |
+              if ($gates | length) > 0 then
+                if ($gates | all(.conclusion == "success")) then "1" else "0" end
+              else
+                if (.jobs | any(.name == "Build release (ubuntu-latest)" and .conclusion == "success"))
+                   and (.jobs | any(.name == "Build release (windows-latest)" and .conclusion == "success"))
+                   and (.jobs | all(.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral"))
+                then "1" else "0" end
+              end
+            ' <<< "$cand_jobs_json" 2>/dev/null) || continue
+            if [ "$cand_gate_ok" != "1" ]; then
+              continue
+            fi
+            if ! cand_plan_job=$(jq -r '(.jobs[] | select(.name == "Plan") | .id), (.jobs[] | select(.name == "Build release (ubuntu-latest)") | .id)' <<< "$cand_jobs_json" 2>/dev/null | head -1); then
+              continue
+            fi
+            if [ -n "$cand_plan_job" ]; then
+              if ! [[ "$cand_plan_job" =~ ^[0-9]+$ ]]; then
+                continue
+              fi
+              if ! cand_plan_log=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$cand_plan_job/logs" | tr -d '\r\0'); then
+                continue
+              fi
+              if ! grep -a -q -E '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?mode=full$' <<< "$cand_plan_log"; then
+                continue
+              fi
+            fi
+            cand_has_inline_deep=$(jq -r 'if (.jobs | any((.name | startswith("Debug (")) or (.name | startswith("Stack depth (")))) then "1" else "0" end' <<< "$cand_jobs_json" 2>/dev/null) || continue
+            if [ "$cand_has_inline_deep" = "1" ]; then
+              cand_inline_deep_ok=$(jq -r '
+                (.jobs | map(select(.name | startswith("Debug (")))) as $d |
+                (.jobs | map(select(.name | startswith("Stack depth (")))) as $s |
+                if ($d | length) > 0 and ($s | length) > 0 and ($d | all(.conclusion == "success")) and ($s | all(.conclusion == "success")) then "1" else "0" end
+              ' <<< "$cand_jobs_json" 2>/dev/null) || continue
+              if [ "$cand_inline_deep_ok" != "1" ]; then
+                continue
+              fi
+            else
+              cand_calx=$(grep -a -o -E '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?calx-commit=[0-9a-f]{40}$' <<< "$cand_plan_log" | head -1 | sed -E 's/.*calx-commit=//') || cand_calx=""
+              if ! [[ "$cand_calx" =~ ^[0-9a-f]{40}$ ]]; then
+                continue
+              fi
+              if ! deep_candidates=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/rig-deep.yml/runs" \
+                -f status=success -f "created=>=$cand_created" -F per_page=100 \
+                --jq '.workflow_runs[] | select(.event == "workflow_run" or .event == "workflow_dispatch") | [.id, .event] | @tsv'); then
+                continue
+              fi
+              if [ -n "$DIRECT_DEEP_RUN" ] && [ -n "$DIRECT_DEEP_EVENT" ]; then
+                deep_candidates=$(printf '%s\t%s\n%s\n' "$DIRECT_DEEP_RUN" "$DIRECT_DEEP_EVENT" "$deep_candidates" | awk 'NF && !seen[$1]++')
+              fi
+              deep_ok="0"
+              branch_re="${BRANCH//./\\.}"
+              while IFS=$'\t' read -r deep_run_id deep_event; do
+                [ -n "$deep_run_id" ] || continue
+                if ! [[ "$deep_run_id" =~ ^[0-9]+$ ]]; then
+                  continue
+                fi
+                if ! deep_jobs_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$deep_run_id/jobs?per_page=100" 2>/dev/null); then
+                  continue
+                fi
+                deep_valid=$(jq -r '
+                  if (.jobs | type) == "array" and (.jobs | length) > 0 and (.jobs | all(type == "object" and (.name | type) == "string" and (.id | type) == "number" and (.id > 0) and (.id == (.id | floor)))) then
+                    (.jobs | map(select(.name | startswith("Debug (")))) as $d |
+                    (.jobs | map(select(.name | startswith("Stack depth (")))) as $s |
+                    if ($d | length) > 0 and ($s | length) > 0
+                       and ($d | all(.conclusion == "success"))
+                       and ($s | all(.conclusion == "success"))
+                       and (.jobs | all(.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral"))
+                    then "1" else "0" end
+                  else "0" end
+                ' <<< "$deep_jobs_json" 2>/dev/null) || continue
+                if [ "$deep_valid" != "1" ]; then
+                  continue
+                fi
+                deep_plan_job=$(jq -r '.jobs[] | select(.name == "Plan deep checks") | .id' <<< "$deep_jobs_json" 2>/dev/null | head -1) || continue
+                if ! [[ "$deep_plan_job" =~ ^[0-9]+$ ]]; then
+                  continue
+                fi
+                if ! deep_plan_log=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$deep_plan_job/logs" | tr -d '\r\0'); then
+                  continue
+                fi
+                if ! grep -a -q -E "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?target-sha=$cand_sha$" <<< "$deep_plan_log"; then
+                  continue
+                fi
+                if ! grep -a -q -E "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?target-branch=$branch_re$" <<< "$deep_plan_log"; then
+                  continue
+                fi
+                if ! grep -a -q -E "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?calx-commit=$cand_calx$" <<< "$deep_plan_log"; then
+                  continue
+                fi
+                if ! grep -a -q -E '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?mode=full$' <<< "$deep_plan_log"; then
+                  continue
+                fi
+                if grep -a -q -E "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?trigger-rig-run=$cand_run$" <<< "$deep_plan_log" \
+                  || { [ "$deep_event" = "workflow_dispatch" ] && grep -a -q -E '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+)?trigger-event=workflow_dispatch$' <<< "$deep_plan_log"; }; then
+                  deep_ok="1"
+                  break
+                fi
+              done <<< "$deep_candidates"
+              if [ "$deep_ok" != "1" ]; then
+                continue
+              fi
+            fi
+            candidate_workflows=$(gate_workflows "$cand_sha")
+            if [ "$candidate_workflows" != "$release_workflows" ]; then
+              echo "::notice::${cand_sha:0:7} passed on different Rig workflows; checking the next candidate."
+              continue
+            fi
+            run="$cand_run"
+            sha="$cand_sha"
+            plan_job="$cand_plan_job"
+            plan_log="$cand_plan_log"
+            break
+          done <<< "$runs_json"
+          if [ -z "$run" ]; then
+            if [ "$recent_nightly" = "true" ]; then
+              skip "A nightly ($latest_tag) was already made at $latest_published, since 03:00 UTC."
+            fi
+            skip "No eligible commit on $BRANCH has passing full Rig and deep checks with matching Rig workflows."
+          fi
+          minecraft=$(minecraft_version "$sha")
+          if [ "$recent_nightly" = "true" ]; then
+            previous_minecraft=$(minecraft_version "$current")
+            if [ "$minecraft" = "$previous_minecraft" ]; then
+              skip "A nightly ($latest_tag) for Minecraft $minecraft was already made at $latest_published, since 03:00 UTC."
+            fi
+            echo "::notice::Minecraft changed from $previous_minecraft to $minecraft; publishing another nightly."
           fi
           prev_sha=$(tag_sha "$prev_tag")
           prev_calx=""
@@ -197,9 +425,8 @@ jobs:
           # rig's `Plan` job pins one Calx commit for the whole run and logs `calx-commit=<sha>`.
           # Fall back to the older `calx-build-<system>-<sha>` pattern across non-skipped jobs for
           # runs from before `Plan` existed.
-          plan_job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "Plan") | .id' | head -1)
           if [ -n "$plan_job" ]; then
-            calx=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$plan_job/logs" | grep -a -o -E 'calx-commit=[0-9a-f]{40}' | head -1 | cut -d= -f2) || calx=""
+            calx=$(grep -a -o -E 'calx-commit=[0-9a-f]{40}' <<< "$plan_log" | head -1 | cut -d= -f2) || calx=""
           else
             calx=$(
               for job in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "skipped") | .id'); do
@@ -241,27 +468,6 @@ jobs:
             fi
             echo "::notice::Calx ${calx:0:7} has no release with all 5 targets, so it's built from source."
           fi
-          minecraft=""
-          ids_src=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/src/protocol/ids.calx?ref=$sha" 2>/dev/null) || ids_src=""
-          if [ -n "$ids_src" ]; then
-            minecraft=$(awk '
-              /pub fn game_version[[:space:]]*\(/ { in_fn=1 }
-              in_fn && /return/ {
-                if (match($0, /"[^"]+"/)) {
-                  print substr($0, RSTART+1, RLENGTH-2)
-                  exit
-                }
-              }
-              in_fn && /\}/ { in_fn=0 }
-            ' <<< "$ids_src") || minecraft=""
-          fi
-          if [ -z "$minecraft" ]; then
-            minecraft=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/oracle/versions.json?ref=$sha" 2>/dev/null | jq -r 'keys[0] // ""') || minecraft=""
-          fi
-          if [ -z "$minecraft" ]; then
-            echo "::error::Could not determine Minecraft version at $sha."
-            exit 1
-          fi
           committed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.committer.date)
           echo "Building ${sha:0:7} ($BRANCH/$KIND, Minecraft $minecraft), committed $committed, as tested by rig run $run, with Calx ${calx:0:7} (${release:-from source}), for $TAG (previous: ${prev_tag:-none} ${prev_sha:0:7})."
           {
@@ -286,16 +492,33 @@ jobs:
     name: build (${{ matrix.target }})
     strategy:
       fail-fast: true
+      # `calx_target` is the Calx archive, compiler and Wasmtime library a target builds with.
+      # `cpu` is the processor level a release build counts on, empty for Calx's default
+      # (x86-64-v3 on x86-64, the Standard archives). The Legacy x86-64-v2 archives (CAL-2107) run
+      # on processors without AVX2; their builds are stamped so `update` and `upgrade` keep them
+      # on Legacy archives.
       matrix:
         include:
           - os: windows-latest
             target: windows-x64
+            calx_target: windows-x64
+            cpu: ""
             platform: windows
             arch: x64
             asset: calcite-windows-x64.zip
             calx: zip
+          - os: windows-latest
+            target: windows-x64-v2
+            calx_target: windows-x64
+            cpu: x86-64-v2
+            platform: windows
+            arch: x64
+            asset: calcite-windows-x64-v2.zip
+            calx: zip
           - os: windows-11-arm
             target: windows-arm64
+            calx_target: windows-arm64
+            cpu: ""
             platform: windows
             arch: arm64
             asset: calcite-windows-arm64.zip
@@ -303,12 +526,24 @@ jobs:
           # The oldest supported Ubuntu, so the Linux builds run on glibc 2.35 and later.
           - os: ubuntu-22.04
             target: linux-x64
+            calx_target: linux-x64
+            cpu: ""
             platform: linux
             arch: x64
             asset: calcite-linux-x64.tar.gz
             calx: tar.gz
+          - os: ubuntu-22.04
+            target: linux-x64-v2
+            calx_target: linux-x64
+            cpu: x86-64-v2
+            platform: linux
+            arch: x64
+            asset: calcite-linux-x64-v2.tar.gz
+            calx: tar.gz
           - os: ubuntu-22.04-arm
             target: linux-arm64
+            calx_target: linux-arm64
+            cpu: ""
             platform: linux
             arch: arm64
             asset: calcite-linux-arm64.tar.gz
@@ -327,12 +562,11 @@ jobs:
           path: calcite
       # The archive's readme and changelog generator, from the workflow ref (main), so maintenance
       # branches also have the latest release tooling.
+      # Only linux-x64 runs the Calx tools, which need the complete package declared in calx.toml.
       - uses: actions/checkout@v4
         with:
           path: workflow
-          sparse-checkout: |
-            .github/nightly
-            tools
+          sparse-checkout: ${{ matrix.target != 'linux-x64' && '.github/nightly' || '' }}
       # The objects and ThinLTO's machine code from the last nightly build on this target, so only
       # the modules that changed since are compiled again. They're an artifact, not in the Actions
       # cache: rig's caches fill that past its 10 GB, and GitHub drops the least recently used
@@ -460,7 +694,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ needs.pick.outputs.calx_release }}
-          ARCHIVE: calx-${{ needs.pick.outputs.calx_version }}-${{ matrix.target }}.${{ matrix.calx }}
+          ARCHIVE: calx-${{ needs.pick.outputs.calx_version }}-${{ matrix.calx_target }}.${{ matrix.calx }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/calx-release"
@@ -524,8 +758,8 @@ jobs:
         if: needs.pick.outputs.calx_release == ''
         id: calx-build
         with:
-          path: calx/build/compiler/${{ matrix.target }}
-          key: calx-build-${{ matrix.target }}-${{ needs.pick.outputs.calx }}
+          path: calx/build/compiler/${{ matrix.calx_target }}
+          key: calx-build-${{ matrix.calx_target }}-${{ needs.pick.outputs.calx }}
       # The Windows image's MSVC STL 14.52 wants clang 22 and stops at its first header,
       # STL1000, while the image's LLVM is 20 (2026-11-18); calx's compiler builds and runs with
       # the check let through. On Linux and macOS the variable is empty.
@@ -533,7 +767,7 @@ jobs:
         if: needs.pick.outputs.calx_release == '' && steps.calx-build.outputs.cache-hit != 'true'
         shell: bash
         env:
-          TARGET: ${{ matrix.target }}
+          TARGET: ${{ matrix.calx_target }}
           CXXFLAGS: ${{ runner.os == 'Windows' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
         run: |
           set -euo pipefail
@@ -546,7 +780,7 @@ jobs:
       - name: Put calx on the path
         if: needs.pick.outputs.calx_release == ''
         shell: bash
-        run: echo "$GITHUB_WORKSPACE/calx/build/compiler/${{ matrix.target }}" >> "$GITHUB_PATH"
+        run: echo "$GITHUB_WORKSPACE/calx/build/compiler/${{ matrix.calx_target }}" >> "$GITHUB_PATH"
       - name: Build Calcite
         shell: bash
         working-directory: calcite
@@ -555,6 +789,7 @@ jobs:
           BUILD_TAG: ${{ needs.pick.outputs.tag }}
           BUILD_KIND: ${{ needs.pick.outputs.kind }}
           BUILD_TARGET: ${{ matrix.target }}
+          BUILD_CPU: ${{ matrix.cpu }}
         run: |
           set -euo pipefail
           exe=""
@@ -565,9 +800,16 @@ jobs:
               -e "s|^pub const BUILD_TAG: str = .*|pub const BUILD_TAG: str = \"$BUILD_TAG\"|" \
               -e "s|^pub const BUILD_CHANNEL: str = .*|pub const BUILD_CHANNEL: str = \"$BUILD_KIND\"|" \
               -e "s|^pub const BUILD_TARGET: str = .*|pub const BUILD_TARGET: str = \"$BUILD_TARGET\"|" \
+              -e "s|^pub const BUILD_CPU: str = .*|pub const BUILD_CPU: str = \"$BUILD_CPU\"|" \
               src/server/build_info.calx
             rm -f src/server/build_info.calx.bak
           fi
+          # A Legacy build is stamped with its own target, so an updater from before BUILD_CPU
+          # finds no archive for it rather than the Standard one; a source with no build_info has
+          # no updater.
+          # Calx's default level (x86-64-v3 on x86-64) unless the target names another.
+          cpu_flag=()
+          if [ -n "$BUILD_CPU" ]; then cpu_flag=(--cpu "$BUILD_CPU"); fi
           echo "$(command -v calx): $(calx --version)"
           echo "$(command -v clang): $(clang --version | sed -n 1p)"
           mkdir -p "$GITHUB_WORKSPACE/out/calcite"
@@ -587,18 +829,54 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then export CALX_PROFILE=1; fi
           touch "$RUNNER_TEMP/build-start"
           sleep 1
-          calx build --release --timings src/calcite.calx -o "$GITHUB_WORKSPACE/out/calcite/calcite$exe"
+          calx build --release "${cpu_flag[@]}" --timings src/calcite.calx -o "$GITHUB_WORKSPACE/out/calcite/calcite$exe"
       # The Wasmtime library WASM plugins run on, beside calcite, so they work offline. It's
-      # opened only when a WASM plugin loads (CAL-1571, D17).
+      # opened only when a WASM plugin loads (CAL-1571, D17). The Legacy archives have the same one.
       - name: Add the Wasmtime sidecar
         shell: bash
         working-directory: calcite
         env:
-          TARGET: ${{ matrix.target }}
+          TARGET: ${{ matrix.calx_target }}
         run: |
           set -euo pipefail
           if [ -f tools/wasmtime_sidecar.calx ]; then
             calx tools/wasmtime_sidecar.calx --target "$TARGET" --out "$GITHUB_WORKSPACE/out/calcite"
+          fi
+      # The Legacy Linux build's first start, which writes server.properties and eula.txt and
+      # stops, on a processor without AVX: qemu as a Nehalem, the x86-64-v2 level.
+      - name: Start the Legacy build without AVX
+        if: matrix.cpu != '' && runner.os == 'Linux'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          apt_opts="-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          if ! command -v qemu-x86_64 > /dev/null; then
+            ok=0
+            for try in 1 2 3; do
+              if sudo timeout 300 apt-get $apt_opts update && sudo timeout 300 apt-get $apt_opts install -y --no-install-recommends qemu-user; then
+                ok=1
+                break
+              fi
+              echo "apt-get failed or hung on try $try"
+              sleep 15
+            done
+            [ "$ok" = 1 ] || exit 1
+          fi
+          qemu-x86_64 --version | head -1
+          dir="$RUNNER_TEMP/legacy-start"
+          mkdir -p "$dir"
+          cd "$dir"
+          # With the crash guard on, the server runs as a child process, which qemu-user starts on
+          # the runner's own processor, so only the supervisor would be checked.
+          printf 'crash-guard=false\n' > calcite.properties
+          set +e
+          timeout 600 qemu-x86_64 -cpu Nehalem "$GITHUB_WORKSPACE/out/calcite/calcite" > start.log 2>&1
+          code=$?
+          set -e
+          cat start.log
+          if [ "$code" -ne 0 ] || [ ! -f eula.txt ] || [ ! -f server.properties ]; then
+            echo "::error::The Legacy build's first start on a Nehalem exited $code"
+            exit 1
           fi
       # calx touches each object it finds in the cache, so one older than the build wasn't used.
       # lld keeps its ThinLTO cache to 512 MB itself.
@@ -650,8 +928,23 @@ jobs:
         run: |
           set -euo pipefail
           out="$GITHUB_WORKSPACE/out"
-          cp calcite/LICENSE calcite/NOTICE "$out/calcite/"
-          if [ -f calcite/THIRD_PARTY.txt ]; then cp calcite/THIRD_PARTY.txt "$out/calcite/"; fi
+          cp calcite/LICENSE calcite/NOTICE calcite/THIRD_PARTY.txt "$out/calcite/"
+          if [ -f "$out/calcite/libwasmtime.so" ] || [ -f "$out/calcite/wasmtime.dll" ] || [ -f "$out/calcite/libwasmtime.dylib" ]; then
+            wasmtime_notice="The Wasmtime library beside it, which WASM plugins run on, is under the Apache License 2.0, in THIRD_PARTY.txt."
+          else
+            wasmtime_notice="This release line has no WASM plugin support (no Wasmtime library is bundled); third-party notices are in THIRD_PARTY.txt."
+          fi
+          # Which x86-64 archive this is (CAL-2107); nothing for Arm.
+          case "$TARGET" in
+            linux-x64|windows-x64)
+              cpu_notice="This is the Standard x86-64 build, for processors with AVX2 (x86-64-v3). For one without AVX2, use the Legacy archive, ${ASSET/-x64./-x64-v2.}." ;;
+            linux-x64-v2|windows-x64-v2)
+              cpu_notice="This is the Legacy x86-64 build, for processors without AVX2 (x86-64-v2). On builds with the updater, update and upgrade keep it on Legacy archives." ;;
+            *)
+              cpu_notice="" ;;
+          esac
+          cpu_line=(-e "s|CPU_NOTICE|$cpu_notice|g")
+          if [ -z "$cpu_notice" ]; then cpu_line=(-e "/^CPU_NOTICE\$/,/^\$/d"); fi
           sed \
             -e "s|MINECRAFT|$MINECRAFT|g" \
             -e "s|BRANCH|$BRANCH|g" \
@@ -659,9 +952,12 @@ jobs:
             -e "s|COMMIT|$SHA|g" \
             -e "s|CALXVERSION|${CALX_VERSION:-built from source}|g" \
             -e "s|CALX|$CALX|g" \
+            -e "s|WASMTIME_NOTICE|$wasmtime_notice|g" \
+            "${cpu_line[@]}" \
             workflow/.github/nightly/README.txt > "$out/calcite/README.txt"
           mkdir -p dist
           if [ "$RUNNER_OS" = "Windows" ]; then
+            cp workflow/.github/nightly/start.cmd "$out/calcite/"
             (cd "$out" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$ASSET" calcite > /dev/null)
           elif [ "$RUNNER_OS" = "macOS" ]; then
             # ustar avoids PAX headers so the download page's browser setup repacker handles the archive directly.
@@ -674,6 +970,11 @@ jobs:
               # Read only the pinned target's schema, not the workflow ref's or a build output.
               git -C calcite cat-file blob "$SHA:plugins/api/v1/calcite_v1.toml" > "$RUNNER_TEMP/plugin-api.toml" 2>/dev/null || true
               (cd "$GITHUB_WORKSPACE/workflow" && calx tools/nightly_plugin_api.calx "$RUNNER_TEMP/plugin-api.toml") > dist/plugin-api.txt
+              git -C calcite cat-file blob "$SHA:src/protocol/ids.calx" > "$RUNNER_TEMP/protocol-ids.calx" 2>/dev/null || true
+              (cd "$GITHUB_WORKSPACE/workflow" && calx tools/nightly_protocol.calx "$RUNNER_TEMP/protocol-ids.calx") > dist/protocol.txt
+              if [ ! -s dist/protocol.txt ] && [ -s "$RUNNER_TEMP/protocol-ids.calx" ]; then
+                echo "::warning::src/protocol/ids.calx at $SHA has no PROTOCOL_VERSION the reader takes; the release goes out without a protocol"
+              fi
               (cd "$GITHUB_WORKSPACE/workflow" && calx build --release tools/nightly_changelog.calx -o "$GITHUB_WORKSPACE/dist/nightly-changelog")
             fi
           fi
@@ -778,10 +1079,11 @@ jobs:
         run: |
           set -euo pipefail
           built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          glibc_x64=$(cat glibc-linux-x64.txt)
+          # The Standard and Legacy x86-64 builds share one glibc line: the newer of the two.
+          glibc_x64=$(cat glibc-linux-x64.txt glibc-linux-x64-v2.txt | sort -V | tail -1)
           glibc_arm64=$(cat glibc-linux-arm64.txt)
           glibc=$(printf '%s\n%s\n' "$glibc_x64" "$glibc_arm64" | sort -V | tail -1)
-          rm glibc-linux-x64.txt glibc-linux-arm64.txt
+          rm glibc-linux-x64.txt glibc-linux-x64-v2.txt glibc-linux-arm64.txt
 
           chmod +x ./nightly-changelog
           ./nightly-changelog \
@@ -797,7 +1099,8 @@ jobs:
             --markdown-out changelog.md
           rm ./nightly-changelog
 
-          files="calcite-windows-x64.zip calcite-windows-arm64.zip calcite-linux-x64.tar.gz calcite-linux-arm64.tar.gz calcite-macos-arm64.tar.gz"
+          # The five Standard archives, then the Legacy x86-64-v2 ones (CAL-2107).
+          files="calcite-windows-x64.zip calcite-windows-arm64.zip calcite-linux-x64.tar.gz calcite-linux-arm64.tar.gz calcite-macos-arm64.tar.gz calcite-windows-x64-v2.zip calcite-linux-x64-v2.tar.gz"
           sha256sum $files > SHA256SUMS
           assets='[]'
           for f in $files; do
@@ -807,6 +1110,7 @@ jobs:
           # source. glibc stays at top level for compatibility, with per-arch values beside it.
           jq -n \
             --arg plugin_api "$(cat plugin-api.txt)" \
+            --arg protocol "$(cat protocol.txt)" \
             --arg tag "$TAG" \
             --arg kind "$KIND" \
             --arg minecraft "$MINECRAFT" \
@@ -843,7 +1147,8 @@ jobs:
               } end),
               changes: $changes[0],
               assets: $assets
-            } + (if $plugin_api == "" then {} else {plugin_api: $plugin_api} end)' > nightly.json
+            } + (if $plugin_api == "" then {} else {plugin_api: $plugin_api} end)
+              + (if $protocol == "" then {} else {protocol: ($protocol | tonumber)} end)' > nightly.json
           cat nightly.json
           short=${SHA:0:7}
           date_str=${COMMITTED%%T*}
@@ -864,6 +1169,10 @@ jobs:
           else
             calx_text="$calx_link, built from source as Calx has no release of it"
           fi
+          wasmtime_release_note=""
+          if [ ! -f "$GITHUB_WORKSPACE/calcite/tools/wasmtime_sidecar.calx" ]; then
+            wasmtime_release_note=" This release line does not include WASM plugin support, so the archives ship no Wasmtime library; third-party notices are in \`THIRD_PARTY.txt\`."
+          fi
           {
             printf '%s, %s. It'\''s tested no further than that, so back up a world before you open it with this build.\n\n' "$intro" "$calx_text"
             cat changelog.md
@@ -877,9 +1186,14 @@ jobs:
           - **Linux** (ARM64, glibc $glibc_arm64 or later): \`calcite-linux-arm64.tar.gz\`
           - **macOS** (Apple Silicon): \`calcite-macos-arm64.tar.gz\`
 
+          The x86-64 archives above are the Standard builds, for processors with AVX2 (x86-64-v3). For an older x86-64 processor without AVX2, use a Legacy build (x86-64-v2). On builds with the updater, \`update\` and \`upgrade\` keep a Legacy install on Legacy archives:
+
+          - **Windows** (x86-64, Legacy): \`calcite-windows-x64-v2.zip\`
+          - **Linux** (x86-64, Legacy, glibc $glibc_x64 or later): \`calcite-linux-x64-v2.tar.gz\`
+
           Unpack it and start \`calcite\` in the folder you want the server's files in. On macOS, builds are signed ad hoc; if you downloaded the archive in a browser, run \`xattr -dr com.apple.quarantine calcite\` before starting it. [Getting started](https://calcitemc.com/docs/start) says what it does the first time and how to let players in. \`SHA256SUMS\` has the archives' checksums.
 
-          Calcite is open source under the MIT License, in \`LICENSE\` in each archive. Calcite contains no Mojang code or assets: the first time it starts, it reads vanilla's data from Minecraft's client jar, from the game or from Mojang.
+          Calcite is open source under the MIT License, in \`LICENSE\` in each archive.${wasmtime_release_note} Calcite contains no Mojang code or assets: the first time it starts, it reads vanilla's data from Minecraft's client jar, from the game or from Mojang.
           EOF
           } > notes.md
           rm changes.json changelog.md
